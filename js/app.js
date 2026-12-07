@@ -1,0 +1,451 @@
+/*
+ * app.js
+ * ======
+ * Everything the user sees: reading the file, wiring the controls, and
+ * drawing the tiles, flag cards, PM table and work order list.
+ *
+ * SECURITY NOTE: the CSV is untrusted input (anyone can type anything into a
+ * job description). We NEVER put CSV text into innerHTML. All text goes
+ * through textContent via the el() helper below, so a value like
+ * "<script>..." shows up as plain text instead of running.
+ *
+ * DATA NOTE: the parsed data lives only in the `state` object in memory.
+ * Nothing is written to localStorage, cookies, IndexedDB or the network.
+ */
+(function () {
+  "use strict";
+
+  const { config: cfg, csv, dates: D, indicators: IND } = window.EPM;
+  const $ = id => document.getElementById(id);
+
+  /* ----------------------------------------------------------------------
+   * In-memory state (gone when the tab closes)
+   * -------------------------------------------------------------------- */
+  const state = {
+    fileName: "",
+    isSample: false,
+    headers: [],
+    records: [],
+    columnMap: {},
+    columnReport: [],
+    notAPm: [],
+    asOf: Date.now(),
+    includeUnitTurns: false,
+    pm: "",            // "" = all PMs
+    selectedFlag: "",  // indicator id the list is filtered to ("" = any flag)
+    showAll: false     // show every work order, not just flagged ones
+  };
+
+  /** Tiny DOM helper: el("td", {className: "num"}, "text or node", ...) */
+  function el(tag, props, ...children) {
+    const node = document.createElement(tag);
+    Object.entries(props || {}).forEach(([k, v]) => {
+      if (k === "dataset") Object.assign(node.dataset, v);
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else if (v !== undefined && v !== null) node[k] = v;
+    });
+    children.flat().forEach(c => {
+      if (c === null || c === undefined || c === false) return;
+      node.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+    });
+    return node;
+  }
+
+  const indicatorById = Object.fromEntries(cfg.indicators.map(i => [i.id, i]));
+
+  /* Logo: index.html points at assets/logo.png. If the file exists it is
+   * shown and the dashed placeholder is hidden; if not, the placeholder
+   * stays. (Done here because the CSP forbids inline onload/onerror.) */
+  (function showLogoIfPresent() {
+    const img = $("logo-img");
+    const swap = () => { img.hidden = false; $("logo-placeholder").hidden = true; };
+    if (img.complete && img.naturalWidth) swap();
+    else img.addEventListener("load", swap);
+  })();
+
+  /* ======================================================================
+   * Loading data
+   * ====================================================================== */
+
+  /** Parse CSV text and (re)build the whole dashboard. */
+  function loadCsvText(text, { fileName, isSample, asOf, notAPm }) {
+    const parsed = csv.toRecords(csv.parseCsv(text));
+    const headers = parsed.headers;
+    const { map, report } = IND.mapColumns(headers);
+
+    // Data minimisation: keep ONLY the columns the dashboard uses. Everything
+    // else in Evergreen's report (resident name, email, phone, amounts,
+    // instructions...) is discarded here and never reaches the page.
+    const keep = Object.values(map);
+    const records = parsed.records.map(r => {
+      const slim = {};
+      keep.forEach(h => { slim[h] = r[h]; });
+      return slim;
+    });
+
+    Object.assign(state, {
+      fileName, isSample, headers, records,
+      columnMap: map, columnReport: report,
+      notAPm: notAPm || [],
+      asOf: asOf || roundToMinute(Date.now()),
+      pm: "", selectedFlag: "", showAll: false
+    });
+
+    // Enable and pre-fill controls
+    ["pm-select", "asof-input", "notpm-input", "turns-input", "print-btn"].forEach(id => { $(id).disabled = false; });
+    $("asof-input").value = D.toLocalInput(state.asOf);
+    $("notpm-input").value = state.notAPm.join(", ");
+    $("turns-input").checked = state.includeUnitTurns;
+    $("showall-input").checked = false;
+
+    $("empty-state").hidden = true;
+    $("dashboard").hidden = false;
+    render();
+  }
+
+  function roundToMinute(ms) { return Math.floor(ms / 60000) * 60000; }
+
+  $("file-input").addEventListener("change", e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    // FileReader reads the file locally; nothing leaves the machine.
+    const reader = new FileReader();
+    reader.onload = () => loadCsvText(String(reader.result), { fileName: file.name, isSample: false });
+    reader.onerror = () => alert("Sorry, that file couldn't be read.");
+    reader.readAsText(file);
+    e.target.value = ""; // allow re-uploading the same file name
+  });
+
+  $("sample-btn").addEventListener("click", () => {
+    const s = window.EPM_SAMPLE;
+    loadCsvText(s.csv, {
+      fileName: "sample-work-orders.csv (synthetic)",
+      isSample: true,
+      asOf: D.parseLocalInput(s.asOf), // fixed moment so the demo is stable
+      notAPm: s.notAPm
+    });
+  });
+
+  /* ======================================================================
+   * Controls
+   * ====================================================================== */
+  $("pm-select").addEventListener("change", e => { state.pm = e.target.value; render(); });
+  $("asof-input").addEventListener("change", e => {
+    const ms = D.parseLocalInput(e.target.value);
+    if (ms) { state.asOf = ms; render(); }
+  });
+  $("notpm-input").addEventListener("change", e => {
+    state.notAPm = e.target.value.split(",").map(s => s.trim()).filter(Boolean);
+    state.pm = "";
+    render();
+  });
+  $("turns-input").addEventListener("change", e => { state.includeUnitTurns = e.target.checked; render(); });
+  $("showall-input").addEventListener("change", e => { state.showAll = e.target.checked; renderList(lastView); });
+  $("print-btn").addEventListener("click", () => window.print());
+  $("download-btn").addEventListener("click", () => downloadList(lastView));
+
+  /* ======================================================================
+   * Render
+   * ====================================================================== */
+  let lastView = null; // the evaluated data for the current PM scope
+  let createdHasTime = true; // false for Evergreen's date-only Created At
+
+  /** Indicator title/rule, switching to date-only wording when needed. */
+  const indTitle = ind => (!createdHasTime && ind.titleDateOnly) || ind.title;
+  const indRule = ind => (!createdHasTime && ind.ruleDateOnly) || ind.rule;
+
+  function render() {
+    // Fatal: a required column is missing -> explain and stop.
+    const missingRequired = state.columnReport.filter(c => c.required && !c.foundAs);
+    if (missingRequired.length) {
+      renderBanner([`This file is missing required column(s): ${missingRequired.map(c => `"${c.expected}"`).join(", ")}. ` +
+        "Check that you exported AppFolio's Work Order report with those columns turned on."], true);
+      $("tiles").replaceChildren(); $("flag-cards").replaceChildren();
+      $("pm-table").replaceChildren(); $("wo-table").replaceChildren();
+      renderColumns([]);
+      return;
+    }
+
+    // Normalise once per render (cheap: a few thousand rows at most).
+    const { workOrders: all, skippedRows } = IND.normalize(state.records, state.columnMap, state.notAPm);
+    state.skippedRows = skippedRows;
+    const opts = { asOf: state.asOf, includeUnitTurns: state.includeUnitTurns, columnMap: state.columnMap };
+
+    // Pass 1: everyone -> the PM table and the PM dropdown.
+    const everyone = IND.evaluate(all, opts);
+    renderPmSelect(everyone.byPm);
+
+    // Pass 2: only the selected PM -> tiles, flag cards, list.
+    const scoped = state.pm ? all.filter(wo => wo.pm === state.pm) : all;
+    const view = IND.evaluate(scoped, opts);
+    lastView = view;
+
+    // Indicator wording depends on whether Created At has times.
+    createdHasTime = everyone.createdHasTime;
+    renderBanner(buildWarnings(all, everyone));
+    $("scope-label").textContent = `· ${state.pm || "All PMs"} · as of ${D.display({ ms: state.asOf, hasTime: true })}`;
+    renderTiles(view);
+    renderFlagCards(view);
+    renderPmTable(everyone);
+    renderList(view);
+    renderColumns(all);
+  }
+
+  /** Non-fatal warnings shown in the yellow banner. */
+  function buildWarnings(all, ev) {
+    const w = [];
+    if (state.isSample) {
+      w.push("You're looking at SAMPLE data: fictional properties, people and vendors. \"As of\" is fixed to the moment the sample was generated.");
+    }
+    if (!ev.createdHasTime) {
+      w.push("\"Created At\" is date only, so ages are whole calendar days. The urgent check is \"not scheduled by the next day\", not a 4-hour measurement.");
+    }
+    // Urgency proposal: say where "urgent" came from.
+    const u = cfg.urgency;
+    if (u.useDescriptionTag) {
+      const c = ev.urgency;
+      w.push(`Proposal, pending Cyndi: a work order counts as urgent if Priority is "Urgent"` +
+        `${u.usePriorityField ? " OR" : " is ignored and only"} the Job Description contains "${u.descriptionTag}". ` +
+        `Open urgent now: ${c.tagOnly} from the tag only, ${c.priorityOnly} from Priority only, ${c.both} from both.`);
+    }
+    if (!ev.doneRows) {
+      w.push("This file has no Work Done or Completed work orders, so the closure rates can't be calculated. " +
+        "AppFolio's default Work Order report leaves those statuses out: set the Status filter to include all statuses and export again.");
+    }
+    if (state.skippedRows) w.push(`${state.skippedRows} row(s) that aren't work orders (group headings, totals, blank lines) were ignored.`);
+    const unreadable = all.filter(wo => !wo.createdAt).length;
+    if (unreadable) w.push(`${unreadable} work order(s) have no readable creation date and are skipped by age-based rules.`);
+    if (ev.excludedUnitTurns) w.push(`${ev.excludedUnitTurns} Unit Turn work order(s) are hidden (PMs handle turns by hand). Tick "Include unit turns" to show them.`);
+    const unknownPrio = all.filter(wo => wo.priority === "Unknown").length;
+    if (unknownPrio) w.push(`${unknownPrio} work order(s) have no recognised priority (Urgent/Normal/Low).`);
+    // Most of Evergreen's work orders list more than one Assigned User. If
+    // nobody is marked "Not a PM", the first name (often the Maintenance
+    // Manager) would swallow every work order.
+    const multi = all.filter(wo => /[,;|]/.test(wo.assignedUser)).length;
+    if (!state.notAPm.length && all.length && multi / all.length > 0.5) {
+      w.push("Most work orders list more than one assigned user. Type the Maintenance Manager's name (and anyone else who isn't a PM) in \"Not a PM\" so work orders group under the property's PM.");
+    }
+    const nonStd = state.columnReport.filter(c => !c.standard && c.foundAs).map(c => c.foundAs);
+    if (nonStd.length) w.push(`Using non-standard column(s): ${nonStd.join(", ")}. Confirm where these come from before relying on them.`);
+    return w;
+  }
+
+  function renderBanner(lines, isError) {
+    const b = $("banner");
+    if (!lines.length) { b.hidden = true; return; }
+    b.hidden = false;
+    b.style.background = isError ? "var(--crit-soft)" : "";
+    b.replaceChildren(el("strong", {}, isError ? "Can't build the dashboard" : "Notes about this data"),
+      el("ul", {}, lines.map(l => el("li", {}, l))));
+  }
+
+  function renderPmSelect(byPm) {
+    const sel = $("pm-select");
+    const names = byPm.map(r => r.pm).sort((a, b) => a.localeCompare(b));
+    if (state.pm && !names.includes(state.pm)) state.pm = "";
+    // replaceChildren() does not flatten arrays, so spread the options in.
+    sel.replaceChildren(el("option", { value: "" }, "All PMs"),
+      ...names.map(n => el("option", { value: n, selected: n === state.pm }, n)));
+  }
+
+  /* ---------- Hero tiles ---------- */
+  function renderTiles(view) {
+    const o = view.openByPriority;
+    const totalOpen = o.Urgent + o.Normal + o.Low + o.Unknown;
+    const tiles = [
+      el("div", { className: "tile" },
+        el("div", { className: "tile-label" }, "Open work orders"),
+        el("div", { className: "tile-value" }, totalOpen),
+        el("div", { className: "prio-split" },
+          el("span", { className: "prio-Urgent" }, el("b", {}, o.Urgent), " urgent"),
+          el("span", {}, el("b", {}, o.Normal), " normal"),
+          el("span", { className: "prio-Low" }, el("b", {}, o.Low), " low"),
+          o.Unknown ? el("span", {}, el("b", {}, o.Unknown), " unknown") : null))
+    ];
+
+    // One on-time closure tile per priority
+    ["Urgent", "Normal", "Low"].forEach(p => {
+      const c = view.closure[p];
+      const noDone = !view.doneRows;
+      const pct = noDone ? "—" : c.rate === null ? "n/a" : `${Math.round(c.rate * 100)}%`;
+      tiles.push(el("div", { className: "tile" },
+        el("div", { className: "tile-label" }, `${p} closed within ${c.targetDays} day${c.targetDays > 1 ? "s" : ""}`),
+        el("div", { className: "tile-value" }, pct),
+        el("div", { className: "tile-sub" },
+          noDone ? "Needs Work Done / Completed rows: export with all statuses" :
+          c.closed ? `${c.onTime} of ${c.closed} closed in the last ${cfg.thresholds.closureLookbackDays} days` :
+            `No ${p.toLowerCase()} work orders closed in the last ${cfg.thresholds.closureLookbackDays} days`)));
+    });
+    $("tiles").replaceChildren(...tiles);
+  }
+
+  /* ---------- Flag cards ---------- */
+  function renderFlagCards(view) {
+    const cards = cfg.indicators.map(ind => {
+      const available = view.available[ind.id];
+      const n = view.totals[ind.id];
+      const cls = ["flag-card", !available ? "no-data" : n ? "has-hits" : "no-hits",
+        state.selectedFlag === ind.id ? "selected" : ""].join(" ");
+      const stateText = !available ? "Needs data" : n ? "⚠ Needs attention" : "✓ All clear";
+      return el("button", {
+        type: "button", className: cls, disabled: !available,
+        title: available ? "Show these work orders" : missingFor(ind),
+        onclick: () => {
+          state.selectedFlag = state.selectedFlag === ind.id ? "" : ind.id;
+          renderFlagCards(view); renderList(view);
+          $("list-h").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      },
+        el("div", { className: "flag-top" },
+          el("span", { className: "flag-count" }, available ? n : "—"),
+          el("span", { className: "flag-state" }, stateText)),
+        el("div", { className: "flag-title" }, indTitle(ind)),
+        el("div", { className: "flag-rule" }, available ? indRule(ind) : missingFor(ind)),
+        el("div", {}, el("span", { className: `chip src-${ind.source}` }, ind.source)));
+    });
+    $("flag-cards").replaceChildren(...cards);
+  }
+
+  /** Explain which columns an unavailable indicator is waiting for. */
+  function missingFor(ind) {
+    const missing = ind.needs.filter(k => !state.columnMap[k]);
+    const names = missing.map(k => cfg.columns.find(c => c.key === k).headers[0]);
+    return `Needs column(s) not in this file: ${names.join(", ")}`;
+  }
+
+  /* ---------- PM table ---------- */
+  function renderPmTable(ev) {
+    const inds = cfg.indicators.filter(i => ev.available[i.id]);
+    const head = el("thead", {}, el("tr", {},
+      el("th", {}, "Property manager"),
+      el("th", { className: "num", title: "Open urgent" }, "Open U"),
+      el("th", { className: "num", title: "Open normal" }, "N"),
+      el("th", { className: "num", title: "Open low" }, "L"),
+      el("th", { className: "num", title: "Work orders with at least one flag" }, "Flagged"),
+      inds.map(i => el("th", { className: "num", title: `${indTitle(i)}: ${indRule(i)}` }, shortLabel(i)))));
+
+    const body = el("tbody", {}, ev.byPm.map(r => el("tr", {},
+      el("td", {}, el("button", {
+        type: "button", className: "linkish", onclick: () => { state.pm = r.pm; state.selectedFlag = ""; render(); }
+      }, r.pm)),
+      el("td", { className: "num" }, r.open.Urgent),
+      el("td", { className: "num" }, r.open.Normal),
+      el("td", { className: "num" }, r.open.Low),
+      el("td", { className: "num" }, r.flagged),
+      inds.map(i => {
+        const n = r.flags[i.id];
+        return el("td", {
+          className: `num ${n ? "cell-hit" : "cell-zero"}`,
+          title: n ? `Show ${r.pm}'s "${indTitle(i)}"` : "",
+          onclick: n ? () => { state.pm = r.pm; state.selectedFlag = i.id; render(); $("list-h").scrollIntoView({ behavior: "smooth" }); } : null
+        }, n || "·");
+      }))));
+    $("pm-table").replaceChildren(head, body);
+  }
+
+  /** Short column headers for the PM table. */
+  function shortLabel(ind) {
+    return ({
+      openOver2: "Open >2d", openOver5: "Open >5d",
+      urgentLate: "U >2d", normalLate: "N >7d", lowLate: "L >14d",
+      urgentNotScheduled: createdHasTime ? "U unsched 4h" : "U unsched 1d", newUnassigned: "New 3d",
+      assignedNotScheduled: "Unsched 7d", scheduledPassed: "Sched passed",
+      vendorAcceptLate: "Accept >24h", missingPhotos: "No pics",
+      waitingStuck: "Waiting 3d*", workDoneNotCompleted: "Done 60d*", estimateWaiting: "Estimate 1d*"
+    })[ind.id] || indTitle(ind);
+  }
+
+  /* ---------- Work order list ---------- */
+  const PRIORITY_RANK = { Urgent: 0, Normal: 1, Low: 2, Unknown: 3 };
+
+  /** Which rows the list shows given the current filters, sorted worst-first. */
+  function listRows(view) {
+    let rows = view.workOrders;
+    if (state.selectedFlag) rows = rows.filter(wo => wo.flags.some(f => f.id === state.selectedFlag));
+    else if (!state.showAll) rows = rows.filter(wo => wo.flags.length);
+    return rows.slice().sort((a, b) =>
+      b.flags.length - a.flags.length ||
+      PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+      (b.ageDays || 0) - (a.ageDays || 0));
+  }
+
+  function renderList(view) {
+    if (!view) return;
+    // Filter pill
+    const pill = $("active-filter");
+    pill.replaceChildren();
+    if (state.selectedFlag) {
+      pill.appendChild(el("span", { className: "filter-pill" },
+        `Showing: ${indTitle(indicatorById[state.selectedFlag])}`,
+        el("button", { type: "button", title: "Clear filter", onclick: () => { state.selectedFlag = ""; renderFlagCards(view); renderList(view); } }, "×")));
+    }
+    $("showall-input").disabled = !!state.selectedFlag;
+
+    const rows = listRows(view);
+    const head = el("thead", {}, el("tr", {},
+      ["WO #", "Property / unit", "Job", "Priority", "Status", "Vendor", "PM", "Created", "Scheduled", "Age", "Flags"]
+        .map(h => el("th", { className: h === "Age" ? "num" : "" }, h))));
+
+    const body = el("tbody", {}, rows.length ? rows.map(wo => el("tr", {},
+      el("td", {}, wo.woNumber),
+      el("td", {}, wo.property || "—", wo.unit ? el("div", { className: "sub" }, `Unit ${wo.unit}`) : null),
+      el("td", {}, wo.job),
+      el("td", { className: `prio prio-${wo.priority}` }, wo.priority,
+        wo.priority === "Urgent" ? el("div", { className: "sub urgent-src" }, `via ${wo.urgentBy.join(" + ")}`) : null),
+      el("td", {}, wo.status),
+      el("td", {}, wo.vendor || el("span", { className: "sub" }, "none")),
+      el("td", {}, wo.pm),
+      el("td", {}, D.display(wo.createdAt)),
+      el("td", {}, wo.scheduledStart ? D.display(wo.scheduledStart) : el("span", { className: "sub" }, "—")),
+      el("td", { className: "num" }, wo.isOpen ? wo.ageText : el("span", { className: "sub" }, "closed")),
+      el("td", {}, wo.flags.length ? wo.flags.map(f => el("span", {
+        className: `flag-chip ${indicatorById[f.id].source === "Proposal" ? "proposal" : ""}`,
+        title: indRule(indicatorById[f.id])
+      }, `${indTitle(indicatorById[f.id])}: ${f.detail}`)) : el("span", { className: "sub" }, "—"))
+    )) : [el("tr", {}, el("td", { colSpan: 11, className: "sub" }, "Nothing to show. 🎉"))]);
+
+    $("wo-table").replaceChildren(head, body);
+    $("list-h").textContent = state.selectedFlag || !state.showAll
+      ? `Work orders needing attention (${rows.length})`
+      : `All work orders in scope (${rows.length})`;
+  }
+
+  /** Build a CSV of the current list in the browser and download it. */
+  function downloadList(view) {
+    if (!view) return;
+    const rows = listRows(view);
+    const header = ["Work Order Number", "Property", "Unit", "Job", "Priority", "Urgent because", "Status", "Vendor", "PM", "Created", "Scheduled Start", "Flags"];
+    const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const lines = [header.map(q).join(",")].concat(rows.map(wo => [
+      wo.woNumber, wo.property, wo.unit, wo.job, wo.priority, wo.urgentBy.join(" + "), wo.status, wo.vendor, wo.pm,
+      D.display(wo.createdAt), D.display(wo.scheduledStart),
+      wo.flags.map(f => `${indTitle(indicatorById[f.id])}: ${f.detail}`).join(" | ")
+    ].map(q).join(",")));
+    // Blob + object URL: the file is created locally, no network involved.
+    const url = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/csv" }));
+    const a = el("a", { href: url, download: `maintenance-flags-${(state.pm || "all-pms").replace(/\s+/g, "-").toLowerCase()}.csv` });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* ---------- Column check panel ---------- */
+  function renderColumns(all) {
+    const created = all.map(wo => wo.createdAt).filter(Boolean);
+    const withTime = created.filter(c => c.hasTime).length;
+    const table = el("table", { className: "data-table" },
+      el("thead", {}, el("tr", {}, ["Field", "Found in your file as", "Needed for", "In Evergreen's Work Order report?"].map(h => el("th", {}, h)))),
+      el("tbody", {}, state.columnReport.map(c => {
+        const usedBy = cfg.indicators.filter(i => i.needs.includes(c.key)).map(indTitle);
+        return el("tr", {},
+          el("td", {}, c.expected, c.required ? el("span", { className: "sub" }, " (required)") : null),
+          el("td", { className: c.foundAs ? "ok" : (c.required ? "missing" : "cell-na") }, c.foundAs ? `✓ ${c.foundAs}` : "✗ not found"),
+          el("td", { className: "sub" }, usedBy.join(", ") || "display only"),
+          el("td", { className: "sub" }, c.standard ? "Yes (column list checked Dec 7, 2026)" : "No: would need a custom field, Realm-X flow or API"));
+      })));
+    $("columns-body").replaceChildren(
+      el("p", { className: "sub" },
+        `File: ${state.fileName} · ${all.length} work orders · ${state.skippedRows || 0} non-work-order rows ignored · ` +
+        `Created At has a time of day on ${withTime} of ${created.length} rows · Only the columns below are kept; all others are discarded on load.`),
+      table);
+  }
+})();
