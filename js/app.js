@@ -72,6 +72,62 @@
     return [box, btn];
   }
 
+  /*
+   * Work order list: friendlier flag chips (Dec 7).
+   * - Short plain-language labels instead of "Title: detail" sentences.
+   *   The full title, detail and rule stay in the tooltip (hover).
+   * - Colour by severity: red = act now, amber = overdue, grey = check in.
+   * - Redundant "open N days" chips are hidden when a more specific one
+   *   already says it (display only; card counts are not affected).
+   * - At most 3 chips per row; the rest sit behind "+N more".
+   */
+  const FLAG_LOOK = {
+    urgentLate:           { label: "Urgent overdue",       sev: "high" },
+    urgentNotScheduled:   { label: "Urgent, not scheduled", sev: "high" },
+    scheduledPassed:      { label: "Missed visit date",    sev: "high" },
+    normalLate:           { label: "Past 7-day target",    sev: "med" },
+    lowLate:              { label: "Past 14-day target",   sev: "med" },
+    openOver5:            { label: "Open 5+ days",         sev: "med" },
+    openOver2:            { label: "Open 2+ days",         sev: "med" },
+    newUnassigned:        { label: "No vendor yet",        sev: "med" },
+    assignedNotScheduled: { label: "Vendor, no date",      sev: "med" },
+    waitingStuck:         { label: "Waiting",              sev: "low" },
+    workDoneNotCompleted: { label: "Done, not closed",     sev: "low" },
+    estimateWaiting:      { label: "Owner approval",       sev: "low" }
+  };
+  const SEV_ORDER = { high: 0, med: 1, low: 2 };
+  const MAX_CHIPS = 3;
+
+  function flagChips(flags) {
+    if (!flags.length) return el("span", { className: "sub" }, "—");
+    const ids = new Set(flags.map(f => f.id));
+    const pastTarget = ["urgentLate", "normalLate", "lowLate"].some(id => ids.has(id));
+    const shown = flags
+      .filter(f => !(f.id === "openOver2" && (ids.has("openOver5") || pastTarget)))
+      .filter(f => !(f.id === "openOver5" && pastTarget))
+      .map(f => ({ f, look: FLAG_LOOK[f.id] || { label: indTitle(indicatorById[f.id]), sev: "med" } }))
+      .sort((a, b) => SEV_ORDER[a.look.sev] - SEV_ORDER[b.look.sev]);
+
+    const chip = ({ f, look }) => el("span", {
+      className: `flag-chip sev-${look.sev}`,
+      title: `${indTitle(indicatorById[f.id])}: ${f.detail}\n${indRule(indicatorById[f.id])}`
+    }, el("span", { className: "dot" }), look.label);
+
+    const wrap = el("div", { className: "chips" }, shown.slice(0, MAX_CHIPS).map(chip));
+    const extra = shown.slice(MAX_CHIPS);
+    if (extra.length) {
+      // Extra chips are in the page but hidden (print shows them all).
+      const hidden = extra.map(x => { const c = chip(x); c.classList.add("extra"); return c; });
+      const more = el("button", {
+        type: "button", className: "chip-more",
+        title: extra.map(x => x.look.label).join(", "),
+        onclick: () => { hidden.forEach(c => c.classList.remove("extra")); more.remove(); }
+      }, `+${extra.length} more`);
+      wrap.append(...hidden, more);
+    }
+    return wrap;
+  }
+
   const indicatorById = Object.fromEntries(cfg.indicators.map(i => [i.id, i]));
 
   /* Logo: index.html points at assets/logo.png. If the file exists it is
@@ -419,10 +475,7 @@
       el("td", {}, D.display(wo.createdAt)),
       el("td", {}, wo.scheduledStart ? D.display(wo.scheduledStart) : el("span", { className: "sub" }, "—")),
       el("td", { className: "num" }, wo.isOpen ? wo.ageText : el("span", { className: "sub" }, "closed")),
-      el("td", {}, wo.flags.length ? wo.flags.map(f => el("span", {
-        className: `flag-chip ${indicatorById[f.id].source === "Proposal" ? "proposal" : ""}`,
-        title: indRule(indicatorById[f.id])
-      }, `${indTitle(indicatorById[f.id])}: ${f.detail}`)) : el("span", { className: "sub" }, "—"))
+      el("td", { className: "flags-cell" }, flagChips(wo.flags))
     )) : [el("tr", {}, el("td", { colSpan: 11, className: "sub" }, "Nothing to show. 🎉"))]);
 
     $("wo-table").replaceChildren(head, body);
