@@ -51,6 +51,27 @@
     return node;
   }
 
+  /*
+   * clampText: shows long text (e.g. Job Description) as 2 lines with a
+   * "Show more" / "Show less" toggle. Text still goes in as textContent
+   * (via el), never as HTML. The button is hidden after render when the
+   * text already fits (see renderList).
+   */
+  function clampText(text) {
+    if (!text) return el("span", { className: "sub" }, "—");
+    const box = el("div", { className: "clamp", title: text }, text);
+    const btn = el("button", {
+      type: "button", className: "clamp-toggle",
+      onclick: () => {
+        const open = box.classList.toggle("open");
+        btn.textContent = open ? "Show less" : "Show more";
+        btn.setAttribute("aria-expanded", String(open));
+      }
+    }, "Show more");
+    btn.setAttribute("aria-expanded", "false");
+    return [box, btn];
+  }
+
   const indicatorById = Object.fromEntries(cfg.indicators.map(i => [i.id, i]));
 
   /* Logo: index.html points at assets/logo.png. If the file exists it is
@@ -389,7 +410,7 @@
     const body = el("tbody", {}, rows.length ? rows.map(wo => el("tr", {},
       el("td", {}, wo.woNumber),
       el("td", {}, wo.property || "—", wo.unit ? el("div", { className: "sub" }, `Unit ${wo.unit}`) : null),
-      el("td", {}, wo.job),
+      el("td", { className: "job-cell" }, clampText(wo.job)),
       el("td", { className: `prio prio-${wo.priority}` }, wo.priority,
         wo.priority === "Urgent" ? el("div", { className: "sub urgent-src" }, `via ${wo.urgentBy.join(" + ")}`) : null),
       el("td", {}, wo.status),
@@ -405,6 +426,14 @@
     )) : [el("tr", {}, el("td", { colSpan: 11, className: "sub" }, "Nothing to show. 🎉"))]);
 
     $("wo-table").replaceChildren(head, body);
+    // Only offer "Show more" where the clamped text is actually cut off.
+    // Measured after the table is in the page, since line breaks depend on width.
+    requestAnimationFrame(() => {
+      document.querySelectorAll("#wo-table .clamp").forEach(box => {
+        const btn = box.nextElementSibling;
+        if (btn && box.scrollHeight <= box.clientHeight + 1) btn.hidden = true;
+      });
+    });
     $("list-h").textContent = state.selectedFlag || !state.showAll
       ? `Work orders needing attention (${rows.length})`
       : `All work orders in scope (${rows.length})`;
