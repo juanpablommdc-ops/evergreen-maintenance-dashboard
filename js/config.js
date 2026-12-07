@@ -213,12 +213,12 @@
       { id: "scheduledPassed", title: "Scheduled date passed, not done", source: "Cyndi",
         rule: "Scheduled Start was more than 1 day ago and the work order is still open",
         needs: ["status", "scheduledStart"] },
-      { id: "vendorAcceptLate", title: "Vendor acceptance > 24h", source: "Cyndi",
-        rule: "Vendor accepted more than 24h after assignment, or still hasn't accepted 24h later",
-        needs: ["vendorAssignedAt", "vendorAcceptedAt"] },
-      { id: "missingPhotos", title: "No pictures", source: "Cyndi",
-        rule: "Work order past New with zero pictures (last 30 days)",
-        needs: ["photoCount", "status"] },
+      // Removed Dec 7, 2026 (Juan + Jessica): "Vendor acceptance > 24h" and
+      // "No pictures". AppFolio's Work Order report has no photo, vendor-assigned
+      // or vendor-accepted columns, and AppFolio files mix photos, estimates and
+      // invoices, so a photo count would be unreliable. The rules stay in
+      // indicators.js (vendorAcceptLate, missingPhotos); add the entries back
+      // here if a data source appears.
       { id: "waitingStuck", title: "Waiting 3+ days", source: "Proposal",
         rule: "Status Waiting, 3+ days since creation (C&P text: 2 days for pictures + 1-day follow-up)",
         needs: ["createdAt", "status"] },
