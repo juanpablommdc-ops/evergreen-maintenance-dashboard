@@ -125,7 +125,8 @@ code { background: var(--brand-soft); padding: 1px 4px; border-radius: 4px; }
 .privacy-note { margin: 0; padding: 8px 28px; font-size: 12px; color: var(--brand-dark); background: var(--brand-soft); border-bottom: 1px solid #c7e2d4; }
 
 /* ---------- Layout ---------- */
-main { padding: 4px 28px 40px; max-width: 1400px; }
+/* Full-width layout (Dec 7): use the whole screen; side padding scales with the window. */
+main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; box-sizing: border-box; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
 .empty { margin-top: 24px; max-width: 760px; }
 .empty h2 { margin-top: 0; }
@@ -232,7 +233,7 @@ main { padding: 4px 28px 40px; max-width: 1400px; }
 #wo-table td:nth-child(1), #wo-table td:nth-child(10) { white-space: nowrap; }
 
 /* Long Job Descriptions: 2 lines, expandable (Dec 7). */
-#wo-table td.job-cell { min-width: 180px; max-width: 320px; }
+#wo-table td.job-cell { min-width: 220px; max-width: 32vw; }
 .clamp {
   display: -webkit-box;
   -webkit-box-orient: vertical;
