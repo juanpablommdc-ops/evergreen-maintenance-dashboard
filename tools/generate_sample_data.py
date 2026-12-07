@@ -89,6 +89,30 @@ JOBS = [
     ("Gutter Overflowing", "Roofing", 0.05), ("Roof Leak", "Roofing", 0.8),
 ]
 
+# Longer, resident-style notes (fictional) so the 2-line "Show more" view in
+# the work order list has something to show. Picked by row number, NOT by
+# RNG, so adding them doesn't change any other generated value or total.
+DETAILS = {
+    "Toilet Clogged": "Resident says plunger did not help and water is close to the rim. Only one bathroom in the unit. Please bring an auger.",
+    "Kitchen Sink Leak": "Slow drip under the sink, cabinet floor is wet and starting to swell. Resident put a bowl under it. Pictures requested by text.",
+    "No Hot Water": "No hot water since last night. Pilot light appears to be out. Resident has two small children; please call before arriving.",
+    "Water Heater Leak": "Water pooling around the base of the water heater in the garage closet. Resident shut off the supply valve. Check pan and drain line.",
+    "No Heat": "Furnace runs but blows cold air. Thermostat set to 70, house is 58. Resident tried new batteries. Dog in unit, will be crated.",
+    "Furnace Noise": "Loud rattling when the furnace starts, then a squeal for about a minute. Started after the last filter change.",
+    "Thermostat Blank": "Thermostat screen is blank even with new batteries. Heat is not coming on. Resident works nights, mornings are best.",
+    "Outlet Not Working": "Two outlets in the living room stopped working. GFCI in the bathroom was reset with no change.",
+    "Breaker Tripping": "Kitchen breaker trips when the microwave and toaster run together. Has happened 4 times this week.",
+    "Dishwasher Not Draining": "Standing water in the bottom after every cycle. Resident cleaned the filter. Some smell.",
+    "Fridge Not Cooling": "Fridge is warm, freezer still cold. Resident moved food to a cooler. Coils may need cleaning or the fan may be out.",
+    "Dryer Not Heating": "Dryer spins but clothes come out wet after two cycles. Vent was cleaned in the spring.",
+    "Gate Off Hinges": "Back yard gate came off the top hinge in the wind. Resident propped it closed. Dog in the yard, please secure.",
+    "Closet Door Off Track": "Bedroom closet sliding door fell off the bottom track. Resident leaned it against the wall.",
+    "Smoke Alarm Chirping": "Hallway smoke alarm chirping every 30 seconds. Resident cannot reach it, ceiling is 10 ft.",
+    "Window Won't Lock": "Ground-floor bedroom window latch is broken and won't lock. Resident concerned about security.",
+    "Gutter Overflowing": "Front gutter overflows during heavy rain and water splashes against the foundation by the porch.",
+    "Roof Leak": "Water stain on the bedroom ceiling is growing and dripping during rain. Resident put a bucket down. Attic access is in the closet.",
+}
+
 # Evergreen's report columns, in order (checked Dec 7, 2026).
 HEADERS = [
     "Work Order Number", "Job Description", "Status", "Vendor", "Created At",
@@ -223,7 +247,8 @@ def simulate(props):
         others = [MAINTENANCE_MANAGER] + ([COORDINATOR] if RNG.random() < 0.3 else [])
         r.update({
             "Work Order Number": f"{2000 + i}-1",
-            "Job Description": f"{tag}{job}",
+            # 2 of every 3 rows get the longer note (deterministic, no RNG)
+            "Job Description": f"{tag}{job}" + (f" - {DETAILS[job]}" if i % 3 else ""),
             "Status": status,
             "Vendor": vendor,
             "Created At": fmt_d(created),
