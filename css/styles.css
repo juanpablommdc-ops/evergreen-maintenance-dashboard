@@ -191,11 +191,28 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
 .prio { font-weight: 600; }
 .prio-Urgent { color: var(--crit); }
 .prio-Low { color: var(--text-2); font-weight: 400; }
+/* Flag chips in the work order list (Dec 7: short labels, severity colours). */
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .flag-chip {
-  display: inline-block; margin: 1px 4px 1px 0; padding: 1px 7px; border-radius: 4px;
-  background: var(--crit-soft); color: #8f2223; font-size: 12px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 10px; border-radius: 999px; border: 1px solid transparent;
+  font-size: 12px; font-weight: 500; line-height: 1.5; white-space: nowrap; cursor: help;
 }
-.flag-chip.proposal { background: var(--warn-soft); color: #7a5300; }
+.flag-chip .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.flag-chip.sev-high { background: var(--crit-soft); color: #8f2223; border-color: #f1c6c6; }
+.flag-chip.sev-high .dot { background: var(--crit); }
+.flag-chip.sev-med  { background: var(--warn-soft); color: #6e4a00; border-color: #f0d49a; }
+.flag-chip.sev-med .dot { background: var(--warn); }
+.flag-chip.sev-low  { background: #f2f4f3; color: var(--text-2); border-color: var(--line); }
+.flag-chip.sev-low .dot { background: var(--text-3); }
+.chip-more {
+  padding: 2px 8px; border: 1px dashed var(--line); border-radius: 999px; background: none;
+  font: inherit; font-size: 12px; color: var(--brand-primary); cursor: pointer;
+}
+.chip-more:hover { border-style: solid; }
+.chip-more:focus-visible { outline: 2px solid #21C1ED; outline-offset: 2px; }
+#wo-table td.flags-cell { min-width: 200px; }
+.flag-chip.extra { display: none; }
 .sub { color: var(--text-2); font-size: 12px; }
 
 .list-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -224,6 +241,8 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
   .flag-card.no-data { display: none; }
   .clamp { -webkit-line-clamp: unset !important; display: block !important; overflow: visible !important; }
   .clamp-toggle { display: none !important; }
+  .chip-more { display: none !important; }
+  .flag-chip.extra { display: inline-flex !important; }
   .table-wrap { overflow: visible; border: none; }
   .data-table th { position: static; }
   section { break-inside: avoid-page; }
