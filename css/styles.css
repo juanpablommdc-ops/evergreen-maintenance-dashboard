@@ -221,6 +221,8 @@ main { padding: 4px 28px 40px; max-width: 1400px; }
   .draft-badge { border-color: var(--line); }
   main { padding: 0; }
   .flag-card.no-data { display: none; }
+  .clamp { -webkit-line-clamp: unset !important; display: block !important; overflow: visible !important; }
+  .clamp-toggle { display: none !important; }
   .table-wrap { overflow: visible; border: none; }
   .data-table th { position: static; }
   section { break-inside: avoid-page; }
@@ -228,3 +230,21 @@ main { padding: 4px 28px 40px; max-width: 1400px; }
 
 /* Keep short identifiers and dates on one line in the work order list. */
 #wo-table td:nth-child(1), #wo-table td:nth-child(10) { white-space: nowrap; }
+
+/* Long Job Descriptions: 2 lines, expandable (Dec 7). */
+#wo-table td.job-cell { min-width: 180px; max-width: 320px; }
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;     /* lines shown before "Show more" */
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.clamp.open { -webkit-line-clamp: unset; line-clamp: unset; display: block; overflow: visible; }
+.clamp-toggle {
+  margin-top: 2px; padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 600; color: var(--brand-primary);
+}
+.clamp-toggle:hover { text-decoration: underline; }
+.clamp-toggle:focus-visible { outline: 2px solid #21C1ED; outline-offset: 2px; border-radius: 2px; }
