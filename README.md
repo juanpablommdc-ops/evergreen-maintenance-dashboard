@@ -16,7 +16,7 @@ Based on a read-only check of Evergreen's AppFolio Work Order report, website an
 3. **Date-only Created At.** Ages are now whole calendar days. The urgent check is "not scheduled by the next day" rather than 4 hours. The 4-hour rule comes back automatically if Created At ever includes times.
 4. **Work Order Type** values are Resident / Internal / Unit Turn, and the sample uses them. Multiple names in Assigned User are handled with the "Not a PM" box.
 5. **New flags** (Cyndi, Oct 21 call): open more than 2 days, open more than 5 days.
-6. **Photos, vendor acceptance and assignment date** are confirmed absent from the report. Those cards stay "Needs data".
+6. **Photos, vendor acceptance and assignment date** are confirmed absent from the report. The "No pictures" and "Vendor acceptance > 24h" cards were removed on Dec 7 (AppFolio files also mix photos, estimates and invoices, so a photo count would be unreliable).
 7. **Report filter guidance.** The default filter leaves out Work Done and Completed, and groups rows by Property. The app and this README now say to include all statuses. Group, total and blank rows are skipped.
 8. **Branding** from Evergreen's brand kit: colors, Playfair Display + Inter (self-hosted). The logo is still pending: drop the file at `assets/logo.png`.
 9. **Data minimisation:** the app keeps only the 15 columns it uses and discards the rest (including resident name, email and phone) as soon as the file is read.
@@ -73,7 +73,7 @@ python3 tools/generate_sample_data.py   # regenerate the synthetic sample (seede
 | Scheduled | Scheduled Start | | **includes a time** |
 | Estimated | Estimated On | | proposal P3 |
 | Work done / completed / canceled | Work Done On, Completed On, Canceled On | | closure rates, P2 |
-| *Photos, vendor assigned/accepted* | *not in the report* | | cards show "Needs data" |
+| *Photos, vendor assigned/accepted* | *not in the report* | | cards removed Dec 7 |
 
 Unverified: whether the CSV adds title lines, and the exact format of group rows. The parser handles title lines above the header and any row with no Status, and the in-app Column check panel reports what it found.
 
@@ -95,8 +95,8 @@ All thresholds are in `js/config.js › thresholds`. "Urgent" follows `config.ur
 | F | New & unassigned | Jessica | status New, no vendor, age ≥ threshold | 3 days |
 | D | Assigned, not scheduled | Jessica | vendor set, no Scheduled Start, age since **creation** ≥ threshold (no assignment date in the report) | 7 days |
 | G | Scheduled date passed | Cyndi | open, Scheduled Start ≥ 1 day ago | 1 day |
-| I | Vendor acceptance > 24h | Cyndi | **Needs data**: no column in the report | 24 hours |
-| H | No pictures | Cyndi | **Needs data**: no column in the report | n/a |
+| I | Vendor acceptance > 24h | Cyndi | **Removed Dec 7**: no column in the report | 24 hours |
+| H | No pictures | Cyndi | **Removed Dec 7**: no column in the report | n/a |
 | P1 | *Proposal:* Waiting too long | C&P Text | status Waiting, age ≥ threshold | 3 days |
 | P2 | *Proposal:* Work Done, not Completed | Daily Tasks Cheat Sheet | status Work Done, Work Done On ≥ threshold ago | 60 days |
 | P3 | *Proposal:* estimate waiting on owner | C&P Text | status Estimated, Estimated On ≥ threshold ago | 1 day |
@@ -135,7 +135,7 @@ Steps, after approval: create the private repo and push this folder → Netlify 
 2. Cyndi: confirm the 2-day and 5-day open flags apply to every priority (that's how they're built).
 3. Who should go in "Not a PM" (Maintenance Manager, coordinators)? Can it be pre-filled?
 4. Is "closed" Work Done or Completed? Calendar or business days?
-5. Pictures and vendor acceptance: capture them with a Realm-X flow and a custom field, or drop them from v1?
+5. Pictures and vendor acceptance were removed from v1. Bring them back only if a data source appears (for example a Realm-X flow writing a custom field).
 6. A real CSV export (header + a few rows with resident columns turned off) to confirm the file format and group rows.
 7. AppFolio plan (for any future API version).
 8. Logo file.
