@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    Content-Security-Policy: the privacy guarantee, enforced by the browser.
+      connect-src 'none'  -> no fetch/XHR/WebSocket at all: the uploaded CSV
+                             physically cannot be sent anywhere.
+      script-src 'self'   -> only our own .js files run (no CDNs, no inline JS).
+      form-action 'none'  -> no form can submit data to a server.
+    If you ever add a feature that needs the network, this line is where it
+    will be blocked - change it deliberately, never casually.
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Maintenance Dashboard · Evergreen Property Management</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- =========================================================
+       Header. Colors and fonts follow Evergreen's brand kit
+       (css/styles.css). LOGO PENDING: drop the file at
+       assets/logo.png and it replaces the placeholder automatically
+       (js/app.js shows it once it loads).
+       ========================================================= -->
+  <header class="site-header">
+    <div class="brand">
+      <img id="logo-img" class="logo-img" src="assets/logo.png" alt="Evergreen Property Management" hidden>
+      <div id="logo-placeholder" class="logo-placeholder" title="Logo file pending">Logo</div>
+      <div>
+        <div class="brand-name">Evergreen Property Management</div>
+        <h1>Maintenance Dashboard</h1>
+      </div>
+    </div>
+    <span class="draft-badge">Draft v0.2 · Dec 7, 2026</span>
+  </header>
+
+  <!-- =========================================================
+       Toolbar: data in, filters, print. One row, above everything.
+       ========================================================= -->
+  <section class="toolbar" aria-label="Data and filters">
+    <div class="toolbar-group">
+      <label class="btn btn-primary" for="file-input">Upload Work Order CSV</label>
+      <input id="file-input" type="file" accept=".csv,text/csv" hidden>
+      <button id="sample-btn" class="btn" type="button">Load sample data</button>
+    </div>
+
+    <div class="toolbar-group">
+      <label class="field">
+        <span>Property manager</span>
+        <select id="pm-select" disabled><option value="">All PMs</option></select>
+      </label>
+      <label class="field">
+        <span>As of (Pacific)</span>
+        <input id="asof-input" type="datetime-local" disabled>
+      </label>
+      <label class="field">
+        <span>Not a PM <small>(comma-separated)</small></span>
+        <input id="notpm-input" type="text" placeholder="e.g. Maintenance Manager name" disabled>
+      </label>
+      <label class="check">
+        <input id="turns-input" type="checkbox" disabled>
+        <span>Include unit turns</span>
+      </label>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="print-btn" class="btn" type="button" disabled>Print / PDF</button>
+    </div>
+  </section>
+
+  <p class="privacy-note">
+    <span aria-hidden="true">🔒</span>
+    Your file stays in this browser tab. Nothing is uploaded, sent or saved; closing the tab clears it.
+  </p>
+
+  <main id="main">
+    <!-- Shown until a CSV is loaded -->
+    <section id="empty-state" class="card empty">
+      <h2>Start here</h2>
+      <ol>
+        <li>In AppFolio, open the <strong>Work Order</strong> report.</li>
+        <li><strong>Set the Status filter to include all statuses.</strong> The default filter leaves out Work Done and Completed, and without them the closure rates can't be calculated.</li>
+        <li>Keep these columns on: <em>Work Order Number, Property Name, Unit, Priority, Work Order Type, Job Description, Status, Vendor, Assigned User, Created At, Scheduled Start, Estimated On, Work Done On, Completed On</em>. Other columns are ignored. You can also turn off the resident name, email and phone columns, since the dashboard never uses them.</li>
+        <li>Export as CSV and upload it with the button above. Grouping by Property is fine; group rows are skipped.</li>
+      </ol>
+      <p>Want to look around first? Click <strong>Load sample data</strong>. It's 100% made up.</p>
+    </section>
+
+    <!-- Everything below is filled in by js/app.js once data is loaded -->
+    <div id="dashboard" hidden>
+      <div id="banner" class="banner" hidden></div>
+
+      <section aria-labelledby="glance-h">
+        <h2 id="glance-h">At a glance <span id="scope-label" class="muted"></span></h2>
+        <div id="tiles" class="tiles"></div>
+      </section>
+
+      <section aria-labelledby="flags-h">
+        <h2 id="flags-h">Flags <span class="muted">· click a card to list its work orders</span></h2>
+        <div class="legend">
+          <span class="chip src-Cyndi">Cyndi</span> asked for by Cyndi (Oct 21 or Nov 18 call)
+          <span class="chip src-Jessica">Jessica</span> ProfitCoach examples
+          <span class="chip src-Doc">Doc</span> from Evergreen's documents
+          <span class="chip src-Proposal">Proposal</span> suggestion, to confirm
+        </div>
+        <div id="flag-cards" class="flag-grid"></div>
+      </section>
+
+      <section aria-labelledby="pm-h">
+        <h2 id="pm-h">By property manager</h2>
+        <div class="table-wrap"><table id="pm-table" class="data-table"></table></div>
+      </section>
+
+      <section aria-labelledby="list-h">
+        <div class="list-head">
+          <h2 id="list-h">Work orders needing attention</h2>
+          <div class="list-controls">
+            <span id="active-filter"></span>
+            <label class="check"><input id="showall-input" type="checkbox"><span>Show all work orders in scope</span></label>
+            <button id="download-btn" class="btn" type="button">Download this list (CSV)</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table id="wo-table" class="data-table"></table></div>
+      </section>
+
+      <details class="card" id="columns-panel">
+        <summary>Column check: what the dashboard found in your file</summary>
+        <div id="columns-body"></div>
+      </details>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    Draft prototype by ProfitCoach Data-Driven Process Design. Fonts: Inter and Playfair Display (SIL Open Font License), served from this site. Thresholds live in <code>js/config.js</code>.
+  </footer>
+
+  <!-- Plain scripts, loaded in order. No build step, no external code. -->
+  <script src="js/config.js"></script>
+  <script src="js/csv.js"></script>
+  <script src="js/dates.js"></script>
+  <script src="js/indicators.js"></script>
+  <script src="sample-data/sample-data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
