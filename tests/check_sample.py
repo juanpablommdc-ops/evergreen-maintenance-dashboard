@@ -58,7 +58,7 @@ scoped = [r for r in wos if r["Work Order Type"] != "Unit Turn"]
 
 tot = {k: 0 for k in ["openOver2", "openOver5", "urgentLate", "normalLate", "lowLate",
                       "urgentNotScheduled", "newUnassigned", "assignedNotScheduled", "scheduledPassed",
-                      "vendorAcceptLate", "missingPhotos", "waitingStuck", "workDoneNotCompleted",
+                      "waitingStuck", "workDoneNotCompleted",
                       "estimateWaiting"]}
 open_by = {"Urgent": 0, "Normal": 0, "Low": 0, "Unknown": 0}
 urg = {"priorityOnly": 0, "tagOnly": 0, "both": 0}

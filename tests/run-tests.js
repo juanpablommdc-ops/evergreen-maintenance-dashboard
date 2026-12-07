@@ -155,9 +155,10 @@ test("Work Done not Completed 60+ days (proposal)", () => assert.deepStrictEqual
 test("Estimate waiting 1+ day (proposal)", () => assert.deepStrictEqual(R("estimateWaiting"), ["10"]));
 test("evaluate reports date-only Created At", () => assert.strictEqual(R.ev.createdHasTime, false));
 test("urgency counts by source", () => assert.deepStrictEqual(plain(R.ev.urgency), { priorityOnly: 1, tagOnly: 2, both: 0 }));
-test("photos / acceptance stay 'Needs data'", () => {
-  assert.strictEqual(R.ev.available.missingPhotos, false);
-  assert.strictEqual(R.ev.available.vendorAcceptLate, false);
+// Dec 7, 2026: photo and vendor-acceptance cards removed (no data in the report)
+test("photo / acceptance cards are not shown", () => {
+  assert.ok(!("missingPhotos" in R.ev.available), "missingPhotos card should be gone");
+  assert.ok(!("vendorAcceptLate" in R.ev.available), "vendorAcceptLate card should be gone");
 });
 test("Unit Turn included when toggled", () => {
   const Rt = run([["11", "Normal", "Turn", "Assigned", "V", "11/01/2026", "", "", "", "A", "Unit Turn"]], { turns: true });
