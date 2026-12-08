@@ -27,7 +27,8 @@ Based on a read-only check of Evergreen's AppFolio Work Order report, website an
 
 - It's a static site: one HTML page plus CSS, JavaScript and font files. There's no server code and no database.
 - The CSV is read with the browser's `FileReader` and kept **only in memory**. Columns the dashboard doesn't use are dropped immediately. Nothing goes to localStorage, cookies or any server. Closing the tab erases it.
-- `index.html` sets a Content-Security-Policy with `connect-src 'none'`, so the browser blocks every network request. That's also why the fonts are self-hosted rather than loaded from Google Fonts.
+- `index.html` sets a Content-Security-Policy with `connect-src 'self'`: the page can only call its own site (the live-data relay) and nothing else. That's also why the fonts are self-hosted rather than loaded from Google Fonts.
+- **Live data:** on the Cloudflare deployment, **Load live data** calls `/api/work-orders` (`functions/api/work-orders.js`), which holds the AppFolio keys, sits behind a login and returns only the 15 fields the dashboard uses. Setup: [SETUP-LIVE-DATA.md](SETUP-LIVE-DATA.md).
 - CSV text is untrusted, so it's never inserted as HTML. Everything is rendered with `textContent`.
 - "Download this list (CSV)" exports only the dashboard's own fields (no resident data).
 
@@ -46,7 +47,8 @@ Based on a read-only check of Evergreen's AppFolio Work Order report, website an
 ## Tests
 
 ```bash
-node tests/run-tests.js          # 32 unit tests: CSV, Pacific time, calendar-day ages, urgency, group rows, every rule
+node tests/run-tests.js          # 34 unit tests: CSV, Pacific time, calendar-day ages, urgency, group rows, every rule
+node tests/relay-tests.mjs       # 9 tests: AppFolio relay against a fake AppFolio
 python3 tests/check_sample.py    # independent Python re-implementation; must match the JS totals exactly
 python3 tools/generate_sample_data.py   # regenerate the synthetic sample (seeded, reproducible)
 ```

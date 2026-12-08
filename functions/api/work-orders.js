@@ -1,0 +1,181 @@
+/*
+ * functions/api/work-orders.js
+ * ============================
+ * The private relay between the dashboard and AppFolio's Reports API v2.
+ * Runs on Cloudflare Pages Functions (served at /api/work-orders on the same
+ * site as the dashboard, so the page never talks to AppFolio directly).
+ *
+ * WHY A RELAY?
+ *   The AppFolio Client ID and Secret can run ANY report on Evergreen's
+ *   account (financial, tenant ledgers...). They must never reach the browser
+ *   or the repo. They live only in Cloudflare's encrypted environment
+ *   variables, and this file is the only code that reads them.
+ *
+ * WHAT IT DOES
+ *   1. Refuses the request unless it came through Cloudflare Access (the
+ *      login screen), so live data can't be read by an anonymous visitor even
+ *      if Access is misconfigured. Turn this off ONLY for local testing.
+ *   2. Calls the Work Order report with EVERY status and EVERY type, and a
+ *      wide "Created On" window. The API's defaults would silently drop
+ *      Waiting / Work Done / Completed work orders and anything created more
+ *      than 3 months ago.
+ *   3. Follows next_page_url until all pages are read.
+ *   4. Keeps ONLY the 15 fields the dashboard uses. Resident name, email,
+ *      phone, amounts, instructions etc. are dropped here, server side, and
+ *      never sent to the browser.
+ *
+ * ENVIRONMENT VARIABLES (Cloudflare Pages > Settings > Variables and Secrets)
+ *   APPFOLIO_CLIENT_ID      (secret)  Reports API Client ID
+ *   APPFOLIO_CLIENT_SECRET  (secret)  Reports API Client Secret
+ *   APPFOLIO_DATABASE       (text)    AppFolio subdomain, e.g. "egprop"
+ *                                     -> https://egprop.appfolio.com
+ *   LOOKBACK_DAYS           (text, optional) Created On window, default 730
+ *   REQUIRE_ACCESS          (text, optional) "false" disables the Access
+ *                                     check. Never set this in production.
+ *
+ * UNVERIFIED until the first live call (Dec 8, 2026):
+ *   - Base URL https://<database>.appfolio.com/api/v2/reports/work_order.json
+ *     and HTTP Basic auth with Client ID / Secret (what AppFolio's docs and
+ *     third-party connectors describe; not yet tested against Evergreen).
+ *   - The exact field names in the JSON response. We ASK for snake_case names
+ *     (work_order_number...). If AppFolio rejects that column list, we retry
+ *     without it and filter the full rows here instead, so either way only
+ *     the whitelisted fields leave this function.
+ */
+
+/* Fields the dashboard uses. Keys are the snake_case names we request; the
+ * dashboard maps them to its fields the same way it maps CSV headers
+ * (js/config.js > columns; underscores are treated as spaces). */
+export const FIELDS = [
+  "work_order_number", "property_name", "unit", "priority", "work_order_type",
+  "job_description", "status", "vendor", "assigned_user", "created_at",
+  "scheduled_start", "estimated_on", "work_done_on", "completed_on", "canceled_on"
+];
+
+/* Every status in the API's enum (see AppFolio docs, Work Order report):
+ * 0 New, 1 Estimate Requested, 2 Estimated, 9 Assigned, 11 Assigned by
+ * AppFolio, 3 Scheduled, 6 Waiting, 8 Work Done, 12 Ready to Bill,
+ * 4 Completed, 5 Canceled, 7 Completed No Need To Bill. */
+export const ALL_STATUSES = ["0", "1", "2", "9", "11", "3", "6", "8", "12", "4", "5", "7"];
+export const ALL_TYPES = ["unit_turn", "tenant_requested", "internal"];
+
+const MAX_PAGES = 20;          // 20 x 5,000 rows: far beyond Evergreen's volume
+const REQUEST_TIMEOUT_S = 120; // AppFolio caps report SQL time at 180 s
+
+/** "Work Order Number", "work_order_number", "WorkOrderNumber" -> "work order number" */
+export function normKey(k) {
+  return String(k || "")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_\s]+/g, " ")
+    .toLowerCase()
+    .trim();
+}
+const ALLOWED = new Set(FIELDS.map(normKey));
+
+/** Keep only whitelisted fields; turn null/objects into plain strings. */
+export function slimRow(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row || {})) {
+    if (!ALLOWED.has(normKey(k))) continue;
+    out[k] = v == null ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
+  }
+  return out;
+}
+
+/** YYYY-MM-DD for `days` before `now`, in UTC (a day of slack is harmless). */
+export function isoDaysAgo(days, now = new Date()) {
+  return new Date(now.getTime() - days * 86400000).toISOString().slice(0, 10);
+}
+
+export function buildBody({ lookbackDays, now, withColumns }) {
+  const body = {
+    property_visibility: "all",          // include hidden properties' open WOs
+    work_order_statuses: ALL_STATUSES,
+    work_order_types: ALL_TYPES,
+    status_date: "0",                    // filter dates on Created On
+    status_date_range_from: isoDaysAgo(lookbackDays, now),
+    status_date_range_to: isoDaysAgo(-1, now) // tomorrow: no time-zone edge loss
+  };
+  if (withColumns) body.columns = FIELDS;
+  return body;
+}
+
+function json(status, data) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",       // live tenant-adjacent data: never cache
+      "x-content-type-options": "nosniff"
+    }
+  });
+}
+
+/** Fetch all pages. Returns {rows} or {error, status}. */
+export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, withColumns = true } = {}) {
+  const base = `https://${env.APPFOLIO_DATABASE}.appfolio.com`;
+  const auth = "Basic " + btoa(`${env.APPFOLIO_CLIENT_ID}:${env.APPFOLIO_CLIENT_SECRET}`);
+  const lookbackDays = Math.max(1, parseInt(env.LOOKBACK_DAYS || "730", 10) || 730);
+  const headers = {
+    authorization: auth,
+    accept: "application/json",
+    "x-request-timeout": String(REQUEST_TIMEOUT_S)
+  };
+
+  let res = await fetchImpl(`${base}/api/v2/reports/work_order.json`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify(buildBody({ lookbackDays, now, withColumns }))
+  });
+
+  const rows = [];
+  for (let page = 0; ; page++) {
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => "")).slice(0, 300);
+      return { error: `AppFolio returned ${res.status}`, status: res.status, detail };
+    }
+    const data = await res.json();
+    for (const r of data.results || []) rows.push(slimRow(r));
+    if (!data.next_page_url || page + 1 >= MAX_PAGES) {
+      return { rows, truncated: Boolean(data.next_page_url) };
+    }
+    // next_page_url may be absolute or relative; only ever follow it on the
+    // same AppFolio host, so the credentials can't be sent anywhere else.
+    const next = new URL(data.next_page_url, base);
+    if (next.origin !== base) return { error: "Unexpected next_page_url host", status: 502 };
+    res = await fetchImpl(next.toString(), { method: "GET", headers });
+  }
+}
+
+export async function onRequestGet({ request, env }) {
+  // 1. Login check. Cloudflare Access adds this header to every request it
+  //    lets through; a request without it skipped the login screen.
+  if (env.REQUIRE_ACCESS !== "false" && !request.headers.get("cf-access-jwt-assertion")) {
+    return json(403, { error: "Sign-in required. This site must sit behind Cloudflare Access." });
+  }
+  if (!env.APPFOLIO_CLIENT_ID || !env.APPFOLIO_CLIENT_SECRET || !env.APPFOLIO_DATABASE) {
+    return json(500, { error: "AppFolio connection is not configured yet (missing environment variables)." });
+  }
+
+  try {
+    let result = await fetchAllRows(env);
+    // If AppFolio rejects our column names, ask for all columns and filter
+    // here instead. The browser still only ever sees whitelisted fields.
+    if (result.error && result.status === 400) {
+      result = await fetchAllRows(env, { withColumns: false });
+    }
+    if (result.error) {
+      // 401/403 = bad or under-privileged keys; 422 = report timed out.
+      return json(502, { error: result.error, detail: result.detail || "" });
+    }
+    return json(200, {
+      source: "AppFolio Reports API v2 · Work Order",
+      fetchedAt: new Date().toISOString(),
+      count: result.rows.length,
+      truncated: result.truncated,
+      rows: result.rows
+    });
+  } catch (e) {
+    return json(502, { error: "Couldn't reach AppFolio.", detail: String(e && e.message || e).slice(0, 300) });
+  }
+}

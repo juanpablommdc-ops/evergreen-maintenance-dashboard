@@ -1,0 +1,7 @@
+# Local Cloudflare secrets (wrangler pages dev). Never commit.
+.dev.vars
+.wrangler/
+tests/.js-totals.json
+node_modules/
+*.csv
+!sample-data/*.csv

@@ -5,18 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!--
     Content-Security-Policy: the privacy guarantee, enforced by the browser.
-      connect-src 'none'  -> no fetch/XHR/WebSocket at all: the uploaded CSV
-                             physically cannot be sent anywhere.
+      connect-src 'self'  -> the page may only call its OWN site (the
+                             /api/work-orders relay for live data). It can't
+                             send anything to any other server, and the
+                             uploaded CSV is never sent at all.
       script-src 'self'   -> only our own .js files run (no CDNs, no inline JS).
       form-action 'none'  -> no form can submit data to a server.
     If you ever add a feature that needs the network, this line is where it
     will be blocked - change it deliberately, never casually.
   -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex, nofollow">
   <title>Maintenance Dashboard · Evergreen Property Management</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261207c">
+  <link rel="stylesheet" href="css/styles.css?v=20261208a">
 </head>
 <body>
 
@@ -43,8 +45,9 @@
        ========================================================= -->
   <section class="toolbar" aria-label="Data and filters">
     <div class="toolbar-group">
-      <label class="btn btn-primary" for="file-input">Upload Work Order CSV</label>
+      <label class="btn" for="file-input">Upload Work Order CSV</label>
       <input id="file-input" type="file" accept=".csv,text/csv" hidden>
+      <button id="live-btn" class="btn btn-primary" type="button">Load live data</button>
       <button id="sample-btn" class="btn" type="button">Load sample data</button>
     </div>
 
@@ -74,7 +77,7 @@
 
   <p class="privacy-note">
     <span aria-hidden="true">🔒</span>
-    Your file stays in this browser tab. Nothing is uploaded, sent or saved; closing the tab clears it.
+    Live data comes straight from AppFolio through this site's private relay, without resident contact details. Uploaded files stay in this browser tab. Nothing is saved; closing the tab clears it.
   </p>
 
   <main id="main">
@@ -139,11 +142,11 @@
   </footer>
 
   <!-- Plain scripts, loaded in order. No build step, no external code. -->
-  <script src="js/config.js?v=20261207c"></script>
-  <script src="js/csv.js?v=20261207c"></script>
-  <script src="js/dates.js?v=20261207c"></script>
-  <script src="js/indicators.js?v=20261207c"></script>
-  <script src="sample-data/sample-data.js?v=20261207c"></script>
-  <script src="js/app.js?v=20261207c"></script>
+  <script src="js/config.js?v=20261208a"></script>
+  <script src="js/csv.js?v=20261208a"></script>
+  <script src="js/dates.js?v=20261208a"></script>
+  <script src="js/indicators.js?v=20261208a"></script>
+  <script src="sample-data/sample-data.js?v=20261208a"></script>
+  <script src="js/app.js?v=20261208a"></script>
 </body>
 </html>
