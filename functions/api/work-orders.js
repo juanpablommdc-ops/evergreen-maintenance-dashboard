@@ -112,7 +112,7 @@ function json(status, data) {
 }
 
 /** Fetch all pages. Returns {rows} or {error, status}. */
-export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, withColumns = true } = {}) {
+export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, withColumns = true, namesOnly = false } = {}) {
   const base = `https://${env.APPFOLIO_DATABASE}.appfolio.com`;
   const auth = "Basic " + btoa(`${env.APPFOLIO_CLIENT_ID}:${env.APPFOLIO_CLIENT_SECRET}`);
   const lookbackDays = Math.max(1, parseInt(env.LOOKBACK_DAYS || "730", 10) || 730);
@@ -140,6 +140,9 @@ export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, w
         detail: `${where}${body ? " · " + body : ""}` };
     }
     const data = await res.json();
+    // Setup aid: column NAMES only (no values), to map fields AppFolio names
+    // differently from the CSV. Never returns any row data.
+    if (namesOnly) return { names: Object.keys((data.results || [])[0] || {}) };
     for (const r of data.results || []) rows.push(slimRow(r));
     if (!data.next_page_url || page + 1 >= MAX_PAGES) {
       return { rows, truncated: Boolean(data.next_page_url) };
@@ -179,6 +182,10 @@ export async function onRequestGet({ request, env }) {
   }
 
   try {
+    if (new URL(request.url).searchParams.get("column_names") === "1") {
+      const r = await fetchAllRows(env, { withColumns: false, namesOnly: true });
+      return r.error ? json(502, { error: r.error, detail: r.detail || "" }) : json(200, { columnNames: r.names });
+    }
     let result = await fetchAllRows(env);
     // If AppFolio rejects our column names, ask for all columns and filter
     // here instead. The browser still only ever sees whitelisted fields.

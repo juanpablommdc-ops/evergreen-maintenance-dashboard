@@ -112,4 +112,15 @@ await test("bad keys (401) surface as an error, not as empty data", async () => 
   } finally { globalThis.fetch = realFetch; }
 });
 
+await test("column_names=1 returns names only, never values", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ok({ results: [{ work_order_number: "1", primary_resident_email: "x@y" }] });
+  try {
+    const res = await onRequestGet({ request: new Request("https://x/api/work-orders?column_names=1", { headers: { "cf-access-jwt-assertion": "j" } }), env });
+    const text = await res.text();
+    assert.ok(!text.includes("x@y"));
+    assert.deepStrictEqual(JSON.parse(text).columnNames, ["work_order_number", "primary_resident_email"]);
+  } finally { globalThis.fetch = realFetch; }
+});
+
 console.log(`\n${passed} passed`);
