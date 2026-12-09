@@ -57,6 +57,14 @@ await test("Basic auth, POST to the work_order report, pages followed on the sam
   assert.strictEqual(calls[1].url, "https://demo.appfolio.com/api/v2/reports/work_order.json?metadata_id=abc&page=1");
 });
 
+await test("relative next_page_url resolves under /api/v2/reports/", async () => {
+  const calls = [];
+  const fake = async (url) => { calls.push(url);
+    return calls.length === 1 ? ok({ results: [], next_page_url: "/work_order.json?metadata_id=x&page=1" }) : ok({ results: [] }); };
+  await fetchAllRows(env, { fetchImpl: fake });
+  assert.strictEqual(calls[1], "https://demo.appfolio.com/api/v2/reports/work_order.json?metadata_id=x&page=1");
+});
+
 await test("never follows a next_page_url on another host (keys stay with AppFolio)", async () => {
   const fake = async () => ok({ results: [], next_page_url: "https://evil.example/steal" });
   const r = await fetchAllRows(env, { fetchImpl: fake });

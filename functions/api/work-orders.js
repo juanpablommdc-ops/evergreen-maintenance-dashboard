@@ -122,7 +122,8 @@ export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, w
     "x-request-timeout": String(REQUEST_TIMEOUT_S)
   };
 
-  let res = await fetchImpl(`${base}/api/v2/reports/work_order.json`, {
+  const reportUrl = `${base}/api/v2/reports/work_order.json`;
+  let res = await fetchImpl(reportUrl, {
     method: "POST",
     headers: { ...headers, "content-type": "application/json" },
     body: JSON.stringify(buildBody({ lookbackDays, now, withColumns }))
@@ -131,8 +132,12 @@ export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, w
   const rows = [];
   for (let page = 0; ; page++) {
     if (!res.ok) {
-      const detail = (await res.text().catch(() => "")).slice(0, 300);
-      return { error: `AppFolio returned ${res.status}`, status: res.status, detail };
+      const body = (await res.text().catch(() => "")).slice(0, 200);
+      // Say which request failed (page number and path, never credentials)
+      // so problems on later pages are easy to tell apart from the first call.
+      const where = `page ${page + 1}: ${new URL(res.url || reportUrl).pathname}`;
+      return { error: `AppFolio returned ${res.status}`, status: res.status,
+        detail: `${where}${body ? " · " + body : ""}` };
     }
     const data = await res.json();
     for (const r of data.results || []) rows.push(slimRow(r));
@@ -141,7 +146,12 @@ export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, w
     }
     // next_page_url may be absolute or relative; only ever follow it on the
     // same AppFolio host, so the credentials can't be sent anywhere else.
-    const next = new URL(data.next_page_url, base);
+    // A relative next_page_url ("work_order.json?..." or "/work_order.json?...")
+    // is relative to the reports path, not the site root.
+    const raw = String(data.next_page_url);
+    const next = /^https?:/i.test(raw) || raw.startsWith("/api/")
+      ? new URL(raw, base)
+      : new URL(raw.replace(/^\//, ""), `${base}/api/v2/reports/`);
     if (next.origin !== base) return { error: "Unexpected next_page_url host", status: 502 };
     res = await fetchImpl(next.toString(), { method: "GET", headers });
   }
