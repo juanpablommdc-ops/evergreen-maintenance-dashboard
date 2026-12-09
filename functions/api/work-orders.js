@@ -153,8 +153,13 @@ export async function onRequestGet({ request, env }) {
   if (env.REQUIRE_ACCESS !== "false" && !request.headers.get("cf-access-jwt-assertion")) {
     return json(403, { error: "Sign-in required. This site must sit behind Cloudflare Access." });
   }
-  if (!env.APPFOLIO_CLIENT_ID || !env.APPFOLIO_CLIENT_SECRET || !env.APPFOLIO_DATABASE) {
-    return json(500, { error: "AppFolio connection is not configured yet (missing environment variables)." });
+  // Report WHICH variables are missing (names only, never values) so a
+  // setup mistake is quick to spot.
+  const missing = ["APPFOLIO_CLIENT_ID", "APPFOLIO_CLIENT_SECRET", "APPFOLIO_DATABASE"]
+    .filter(k => !String(env[k] || "").trim());
+  if (missing.length) {
+    return json(500, { error: "AppFolio connection is not configured yet (missing environment variables).",
+      detail: "Missing: " + missing.join(", ") });
   }
 
   try {
