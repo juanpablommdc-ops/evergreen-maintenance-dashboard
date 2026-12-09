@@ -179,9 +179,9 @@ test("urgent not scheduled uses 4 hours when Created At has a time", () => {
 
 console.log("Live API rows");
 test("snake_case API fields map to the same columns as the CSV headers", () => {
-  const apiFields = ["work_order_number", "property_name", "unit", "priority", "work_order_type",
+  const apiFields = ["work_order_number", "property_name", "unit_name", "priority", "work_order_type",
     "job_description", "status", "vendor", "assigned_user", "created_at", "scheduled_start",
-    "estimated_on", "work_done_on", "completed_on", "canceled_on"];
+    "estimated_on", "work_completed_on", "completed_on", "canceled_on"];
   const { map, report } = IND.mapColumns(apiFields);
   plain(report).filter(c => c.standard).forEach(c => assert.ok(c.foundAs, "unmapped: " + c.key));
   assert.strictEqual(map.woNumber, "work_order_number");

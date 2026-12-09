@@ -51,21 +51,23 @@ The relay refuses any request that didn't come through the login
 - Created On in the last `LOOKBACK_DAYS` days. The API default is 3 months, which
   would silently drop older open work orders. An open work order older than the
   window is still missed, so keep the window generous.
-- Only these columns: work_order_number, property_name, unit, priority,
+- Only these columns: work_order_number, property_name, unit_name, priority,
   work_order_type, job_description, status, vendor, assigned_user, created_at,
-  scheduled_start, estimated_on, work_done_on, completed_on, canceled_on.
+  scheduled_start, estimated_on, work_completed_on, completed_on, canceled_on.
   If AppFolio rejects those names, the relay asks for every column and strips
   the rest itself. Resident name, email and phone never reach the browser.
 - Every page (`next_page_url`), only ever on the same AppFolio host.
 - Responses are `Cache-Control: no-store`.
 
-## Checked on the first live call (not verifiable before keys are in place)
+## Confirmed on the first live call (Dec 9, 2026)
 
-- Base URL `https://egprop.appfolio.com/api/v2/reports/...` and Basic auth.
-- Exact JSON field names. Matching accepts snake_case, Title Case and camelCase.
-- Date format of `created_at`. If it comes back with a midnight time, the
-  dashboard would treat it as timed; tell us and we pin it to date-only.
-- API rate limits.
+- Base URL `https://egprop.appfolio.com/api/v2/reports/work_order.json`, Basic auth: works.
+- Next pages: POST to `next_page_url` with no filters (a GET returns 404).
+- Field names differ from the CSV in two places: `unit_name`, `work_completed_on`.
+- `created_at` is date only (`YYYY-MM-DD`); `scheduled_start` is UTC (`...Z`).
+- 5,960 work orders over 2 years in one call.
+- `/api/work-orders?column_names=1` lists AppFolio's column names (no values),
+  useful if a field ever needs remapping.
 
 ## Errors you might see
 
@@ -75,6 +77,7 @@ The relay refuses any request that didn't come through the login
 | Sign-in required | The request skipped Cloudflare Access |
 | not configured yet | A variable from step 3 is missing; redeploy after adding it |
 | AppFolio returned 401 / 403 | Wrong keys, or they're not Reports API credentials |
+| Missing: APPFOLIO_... | That variable is absent or empty in Cloudflare |
 | AppFolio returned 422 | The report took too long; try again |
 
 ## Local test

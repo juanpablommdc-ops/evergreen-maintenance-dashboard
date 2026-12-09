@@ -47,10 +47,13 @@
  * dashboard maps them to its fields the same way it maps CSV headers
  * (js/config.js > columns; underscores are treated as spaces). */
 export const FIELDS = [
-  "work_order_number", "property_name", "unit", "priority", "work_order_type",
+  "work_order_number", "property_name", "unit_name", "priority", "work_order_type",
   "job_description", "status", "vendor", "assigned_user", "created_at",
-  "scheduled_start", "estimated_on", "work_done_on", "completed_on", "canceled_on"
+  "scheduled_start", "estimated_on", "work_completed_on", "completed_on", "canceled_on"
 ];
+// Names checked against Evergreen's live API on Dec 9, 2026. The API differs
+// from the CSV export in two places: "Unit" is unit_name and "Work Done On"
+// is work_completed_on. js/config.js already accepts both spellings.
 
 /* Every status in the API's enum (see AppFolio docs, Work Order report):
  * 0 New, 1 Estimate Requested, 2 Estimated, 9 Assigned, 11 Assigned by
