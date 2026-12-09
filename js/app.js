@@ -145,9 +145,16 @@
    * ====================================================================== */
 
   /** Parse CSV text and (re)build the whole dashboard. */
-  function loadCsvText(text, { fileName, isSample, asOf, notAPm }) {
+  function loadCsvText(text, opts) {
     const parsed = csv.toRecords(csv.parseCsv(text));
-    const headers = parsed.headers;
+    loadRecords(parsed.headers, parsed.records, opts);
+  }
+
+  /** Build the dashboard from rows that are already objects keyed by header
+   * (CSV) or by API field name (live data). Both go through the same column
+   * mapping, so every rule behaves identically on either source. */
+  function loadRecords(headers, rawRecords, { fileName, isSample, asOf, notAPm }) {
+    const parsed = { records: rawRecords };
     const { map, report } = IND.mapColumns(headers);
 
     // Data minimisation: keep ONLY the columns the dashboard uses. Everything
@@ -191,6 +198,44 @@
     reader.onerror = () => alert("Sorry, that file couldn't be read.");
     reader.readAsText(file);
     e.target.value = ""; // allow re-uploading the same file name
+  });
+
+  /* ----------------------------------------------------------------------
+   * Live data from AppFolio
+   * ----------------------------------------------------------------------
+   * Calls our own relay at /api/work-orders (functions/api/work-orders.js),
+   * which holds the AppFolio keys and returns only the 15 fields we use.
+   * Works only where the relay is deployed (Cloudflare Pages, behind the
+   * login). On a static copy of the site the button explains that instead.
+   * Nothing is stored: the rows live in memory like an uploaded CSV. */
+  $("live-btn").addEventListener("click", async () => {
+    const btn = $("live-btn");
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Loading from AppFolio…";
+    try {
+      const res = await fetch("api/work-orders", { credentials: "same-origin", cache: "no-store" });
+      const type = res.headers.get("content-type") || "";
+      if (!type.includes("application/json")) {
+        throw new Error("Live data isn't available on this copy of the dashboard. Upload a CSV instead.");
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error + (data.detail ? ` (${data.detail})` : ""));
+      const rows = data.rows || [];
+      // Header list = every field name seen in any row.
+      const headers = [...new Set(rows.flatMap(r => Object.keys(r)))];
+      const when = new Date(data.fetchedAt);
+      loadRecords(headers, rows, {
+        fileName: `Live from AppFolio · ${D.display({ ms: when.getTime(), hasTime: true })} Pacific` +
+          (data.truncated ? " (TRUNCATED: more rows than the page limit)" : ""),
+        isSample: false
+      });
+    } catch (e) {
+      alert("Couldn't load live data.\n\n" + (e && e.message || e));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
   });
 
   $("sample-btn").addEventListener("click", () => {
@@ -526,7 +571,7 @@
       })));
     $("columns-body").replaceChildren(
       el("p", { className: "sub" },
-        `File: ${state.fileName} · ${all.length} work orders · ${state.skippedRows || 0} non-work-order rows ignored · ` +
+        `Source: ${state.fileName} · ${all.length} work orders · ${state.skippedRows || 0} non-work-order rows ignored · ` +
         `Created At has a time of day on ${withTime} of ${created.length} rows · Only the columns below are kept; all others are discarded on load.`),
       table);
   }

@@ -61,6 +61,13 @@
     const s = String(value).trim();
     if (!s) return null;
 
+    // Full ISO timestamp WITH a zone ("...Z" or "...-08:00"), as an API may
+    // send: that is an exact instant, so no Pacific guessing is needed.
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+      const t = Date.parse(s);
+      if (!isNaN(t)) return { ms: t, hasTime: true };
+    }
+
     let y, mo, d, rest;
     let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(.*)$/); // US style
     if (m) {

@@ -23,7 +23,9 @@
   const D = () => window.EPM.dates;
 
   /** Lowercase + collapse whitespace, for forgiving comparisons. */
-  const norm = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+  // Underscores count as spaces so API field names ("work_order_number") match
+  // the CSV headers ("Work Order Number") with the same column list.
+  const norm = s => String(s || "").toLowerCase().replace(/[_\s]+/g, " ").trim();
 
   /** Is `value` one of the strings in `list` (forgiving comparison)? */
   const isOneOf = (value, list) => list.some(x => norm(x) === norm(value));

@@ -177,6 +177,31 @@ test("urgent not scheduled uses 4 hours when Created At has a time", () => {
   assert.strictEqual(Rh.ev.createdHasTime, true);
 });
 
+console.log("Live API rows");
+test("snake_case API fields map to the same columns as the CSV headers", () => {
+  const apiFields = ["work_order_number", "property_name", "unit_name", "priority", "work_order_type",
+    "job_description", "status", "vendor", "assigned_user", "created_at", "scheduled_start",
+    "estimated_on", "work_completed_on", "completed_on", "canceled_on"];
+  const { map, report } = IND.mapColumns(apiFields);
+  plain(report).filter(c => c.standard).forEach(c => assert.ok(c.foundAs, "unmapped: " + c.key));
+  assert.strictEqual(map.woNumber, "work_order_number");
+  assert.strictEqual(map.createdAt, "created_at");
+});
+test("API-shaped rows (ISO dates, zoned timestamps) evaluate like CSV rows", () => {
+  const headers = ["work_order_number", "priority", "status", "created_at", "scheduled_start", "job_description", "vendor"];
+  const recs = [
+    { work_order_number: "101-1", priority: "Normal", status: "New", created_at: "2026-12-01", scheduled_start: "", job_description: "(U) no heat", vendor: "" },
+    { work_order_number: "102-1", priority: "Normal", status: "Scheduled", created_at: "2026-12-07", scheduled_start: "2026-12-08T17:00:00Z", job_description: "(N) faucet", vendor: "V" }
+  ];
+  const { map } = IND.mapColumns(headers);
+  const { workOrders } = IND.normalize(recs, map, []);
+  assert.strictEqual(workOrders.length, 2);
+  assert.strictEqual(workOrders[0].createdAt.hasTime, false);
+  assert.strictEqual(workOrders[0].priority, "Urgent");
+  assert.strictEqual(workOrders[1].scheduledStart.hasTime, true);
+  assert.strictEqual(D.display(workOrders[1].scheduledStart), "Dec 8, 9:00 AM"); // 17:00 UTC = 9 AM Pacific
+});
+
 console.log("Sample data totals");
 const S = W.EPM_SAMPLE;
 const parsed = csv.toRecords(csv.parseCsv(S.csv));
