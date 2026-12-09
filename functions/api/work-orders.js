@@ -19,7 +19,7 @@
  *      wide "Created On" window. The API's defaults would silently drop
  *      Waiting / Work Done / Completed work orders and anything created more
  *      than 3 months ago.
- *   3. Follows next_page_url until all pages are read.
+ *   3. Follows next_page_url (POST, no filters) until all pages are read.
  *   4. Keeps ONLY the 15 fields the dashboard uses. Resident name, email,
  *      phone, amounts, instructions etc. are dropped here, server side, and
  *      never sent to the browser.
@@ -153,7 +153,13 @@ export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, w
       ? new URL(raw, base)
       : new URL(raw.replace(/^\//, ""), `${base}/api/v2/reports/`);
     if (next.origin !== base) return { error: "Unexpected next_page_url host", status: 502 };
-    res = await fetchImpl(next.toString(), { method: "GET", headers });
+    // AppFolio docs: POST to next_page_url, with NO filters (it reuses the
+    // first run's results for 30 minutes). Content-Type is still required.
+    res = await fetchImpl(next.toString(), {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: "{}"
+    });
   }
 }
 

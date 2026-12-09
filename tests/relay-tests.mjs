@@ -55,6 +55,8 @@ await test("Basic auth, POST to the work_order report, pages followed on the sam
   assert.strictEqual(calls[0].init.method, "POST");
   assert.strictEqual(calls[0].init.headers.authorization, "Basic " + btoa("id:secret"));
   assert.strictEqual(calls[1].url, "https://demo.appfolio.com/api/v2/reports/work_order.json?metadata_id=abc&page=1");
+  assert.strictEqual(calls[1].init.method, "POST");
+  assert.strictEqual(calls[1].init.body, "{}");
 });
 
 await test("relative next_page_url resolves under /api/v2/reports/", async () => {
