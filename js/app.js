@@ -18,6 +18,18 @@
   const { config: cfg, csv, dates: D, indicators: IND } = window.EPM;
   const $ = id => document.getElementById(id);
 
+  /*
+   * Walkthrough mode (Dec 11, 2026). The delivered dashboard is the clean
+   * view. Add ?walkthrough=1 to the address to bring back everything the
+   * prototype used to explain itself: rule descriptions and source chips on
+   * the flag cards, the notes banner, cards with nothing to show, the CSV /
+   * sample buttons, the "As of" and "Not a PM" controls and the column
+   * check. Elements with class "proto" are hidden unless body has class
+   * "walkthrough" (css/styles.css).
+   */
+  const WALKTHROUGH = new URLSearchParams(location.search).has("walkthrough");
+  document.body.classList.toggle("walkthrough", WALKTHROUGH);
+
   /* ----------------------------------------------------------------------
    * In-memory state (gone when the tab closes)
    * -------------------------------------------------------------------- */
@@ -85,8 +97,7 @@
     urgentLate:           { label: "Urgent overdue",       sev: "high" },
     urgentNotScheduled:   { label: "Urgent, not scheduled", sev: "high" },
     scheduledPassed:      { label: "Missed visit date",    sev: "high" },
-    normalLate:           { label: "Past 7-day target",    sev: "med" },
-    lowLate:              { label: "Past 14-day target",   sev: "med" },
+    nonUrgentLate:        { label: "Past 7-day target",    sev: "med" },
     openOver5:            { label: "Open 5+ days",         sev: "med" },
     openOver2:            { label: "Open 2+ days",         sev: "med" },
     newUnassigned:        { label: "No vendor yet",        sev: "med" },
@@ -101,7 +112,7 @@
   function flagChips(flags) {
     if (!flags.length) return el("span", { className: "sub" }, "—");
     const ids = new Set(flags.map(f => f.id));
-    const pastTarget = ["urgentLate", "normalLate", "lowLate"].some(id => ids.has(id));
+    const pastTarget = ["urgentLate", "nonUrgentLate"].some(id => ids.has(id));
     const shown = flags
       .filter(f => !(f.id === "openOver2" && (ids.has("openOver5") || pastTarget)))
       .filter(f => !(f.id === "openOver5" && pastTarget))
@@ -131,11 +142,11 @@
   const indicatorById = Object.fromEntries(cfg.indicators.map(i => [i.id, i]));
 
   /* Logo: index.html points at assets/logo.png. If the file exists it is
-   * shown and the dashed placeholder is hidden; if not, the placeholder
-   * stays. (Done here because the CSP forbids inline onload/onerror.) */
+   * shown; if not, nothing is (no placeholder). Done here because the CSP
+   * forbids inline onload/onerror. */
   (function showLogoIfPresent() {
     const img = $("logo-img");
-    const swap = () => { img.hidden = false; $("logo-placeholder").hidden = true; };
+    const swap = () => { img.hidden = false; };
     if (img.complete && img.naturalWidth) swap();
     else img.addEventListener("load", swap);
   })();
@@ -153,7 +164,7 @@
   /** Build the dashboard from rows that are already objects keyed by header
    * (CSV) or by API field name (live data). Both go through the same column
    * mapping, so every rule behaves identically on either source. */
-  function loadRecords(headers, rawRecords, { fileName, isSample, asOf, notAPm }) {
+  function loadRecords(headers, rawRecords, { fileName, sourceLabel, isSample, asOf, notAPm, notices }) {
     const parsed = { records: rawRecords };
     const { map, report } = IND.mapColumns(headers);
 
@@ -171,6 +182,8 @@
       fileName, isSample, headers, records,
       columnMap: map, columnReport: report,
       notAPm: notAPm || [],
+      notices: notices || [],
+      sourceLabel: sourceLabel || `· Source: ${fileName}`,
       asOf: asOf || roundToMinute(Date.now()),
       pm: "", selectedFlag: "", showAll: false
     });
@@ -208,16 +221,17 @@
    * Works only where the relay is deployed (Cloudflare Pages, behind the
    * login). On a static copy of the site the button explains that instead.
    * Nothing is stored: the rows live in memory like an uploaded CSV. */
-  $("live-btn").addEventListener("click", async () => {
+  async function loadLive({ quiet } = {}) {
     const btn = $("live-btn");
     const label = btn.textContent;
     btn.disabled = true;
     btn.textContent = "Loading from AppFolio…";
+    $("loading-msg").textContent = "Loading live data from AppFolio…";
     try {
       const res = await fetch("api/work-orders", { credentials: "same-origin", cache: "no-store" });
       const type = res.headers.get("content-type") || "";
       if (!type.includes("application/json")) {
-        throw new Error("Live data isn't available on this copy of the dashboard. Upload a CSV instead.");
+        throw new Error("Live data isn't available on this copy of the dashboard.");
       }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error + (data.detail ? ` (${data.detail})` : ""));
@@ -225,18 +239,26 @@
       // Header list = every field name seen in any row.
       const headers = [...new Set(rows.flatMap(r => Object.keys(r)))];
       const when = new Date(data.fetchedAt);
+      const notices = [];
+      if (data.truncated) notices.push("AppFolio returned more rows than the page limit, so the oldest work orders may be missing.");
+      if (data.portfolioError) notices.push(`Portfolio data couldn't be loaded (${data.portfolioError}), so work orders are grouped by Assigned User instead.`);
       loadRecords(headers, rows, {
-        fileName: `Live from AppFolio · ${D.display({ ms: when.getTime(), hasTime: true })} Pacific` +
-          (data.truncated ? " (TRUNCATED: more rows than the page limit)" : ""),
-        isSample: false
+        fileName: `Live from AppFolio · ${D.display({ ms: when.getTime(), hasTime: true })} Pacific`,
+        sourceLabel: `· Updated ${D.display({ ms: when.getTime(), hasTime: true })} Pacific`,
+        isSample: false, notices
       });
     } catch (e) {
-      alert("Couldn't load live data.\n\n" + (e && e.message || e));
+      const msg = "Couldn't load live data. " + (e && e.message || e);
+      $("loading-msg").textContent = msg;
+      if (!quiet) alert(msg);
     } finally {
       btn.disabled = false;
       btn.textContent = label;
     }
-  });
+  }
+  $("live-btn").addEventListener("click", () => loadLive());
+  // The live site loads its data on open; nothing to click.
+  if (/^https?:$/.test(location.protocol)) loadLive({ quiet: true });
 
   $("sample-btn").addEventListener("click", () => {
     const s = window.EPM_SAMPLE;
@@ -304,8 +326,9 @@
 
     // Indicator wording depends on whether Created At has times.
     createdHasTime = everyone.createdHasTime;
-    renderBanner(buildWarnings(all, everyone));
+    renderBanner(WALKTHROUGH ? buildWarnings(all, everyone) : importantWarnings(everyone));
     $("scope-label").textContent = `· ${state.pm || "All PMs"} · as of ${D.display({ ms: state.asOf, hasTime: true })}`;
+    $("source-label").textContent = state.sourceLabel;
     renderTiles(view);
     renderFlagCards(view);
     renderPmTable(everyone);
@@ -313,9 +336,16 @@
     renderColumns(all);
   }
 
-  /** Non-fatal warnings shown in the yellow banner. */
+  /** Clean view: only notes that change how the numbers should be read. */
+  function importantWarnings(ev) {
+    const w = [...(state.notices || [])];
+    if (!ev.doneRows) w.push("This data has no Work Done or Completed work orders, so closure rates and Speed to Repair can't be calculated.");
+    return w;
+  }
+
+  /** Non-fatal warnings shown in the yellow banner (walkthrough mode). */
   function buildWarnings(all, ev) {
-    const w = [];
+    const w = [...(state.notices || [])];
     if (state.isSample) {
       w.push("You're looking at SAMPLE data: fictional properties, people and vendors. \"As of\" is fixed to the moment the sample was generated.");
     }
@@ -339,12 +369,18 @@
     if (unreadable) w.push(`${unreadable} work order(s) have no readable creation date and are skipped by age-based rules.`);
     if (ev.excludedUnitTurns) w.push(`${ev.excludedUnitTurns} Unit Turn work order(s) are hidden (PMs handle turns by hand). Tick "Include unit turns" to show them.`);
     const unknownPrio = all.filter(wo => wo.priority === "Unknown").length;
-    if (unknownPrio) w.push(`${unknownPrio} work order(s) have no recognised priority (Urgent/Normal/Low).`);
+    if (unknownPrio) w.push(`${unknownPrio} work order(s) have no recognised priority (Urgent/Normal/Low); they count as non-urgent.`);
+    const g = cfg.pmGroups;
+    if (g) {
+      const other = all.filter(wo => wo.pm === g.otherLabel).length;
+      w.push(`Work orders are grouped by ${state.columnMap.portfolio ? "the property's portfolio" : "Assigned User (this data has no portfolio column)"}: ` +
+        `${g.pms.map(p => p.name).join(", ")}. ${other} work order(s) match none of them and are listed as "${g.otherLabel}".`);
+    }
     // Most of Evergreen's work orders list more than one Assigned User. If
     // nobody is marked "Not a PM", the first name (often the Maintenance
     // Manager) would swallow every work order.
     const multi = all.filter(wo => /[,;|]/.test(wo.assignedUser)).length;
-    if (!state.notAPm.length && all.length && multi / all.length > 0.5) {
+    if (!cfg.pmGroups && !state.notAPm.length && all.length && multi / all.length > 0.5) {
       w.push("Most work orders list more than one assigned user. Type the Maintenance Manager's name (and anyone else who isn't a PM) in \"Not a PM\" so work orders group under the property's PM.");
     }
     const nonStd = state.columnReport.filter(c => !c.standard && c.foundAs).map(c => c.foundAs);
@@ -363,7 +399,9 @@
 
   function renderPmSelect(byPm) {
     const sel = $("pm-select");
-    const names = byPm.map(r => r.pm).sort((a, b) => a.localeCompare(b));
+    // PM groups keep their configured order; otherwise alphabetical.
+    const names = byPm.map(r => r.pm);
+    if (!cfg.pmGroups) names.sort((a, b) => a.localeCompare(b));
     if (state.pm && !names.includes(state.pm)) state.pm = "";
     // replaceChildren() does not flatten arrays, so spread the options in.
     sel.replaceChildren(el("option", { value: "" }, "All PMs"),
@@ -371,39 +409,84 @@
   }
 
   /* ---------- Hero tiles ---------- */
+  const BUCKET_LABEL = { Urgent: "Urgent", NonUrgent: "Non-urgent" };
+  const fmt1 = d => (d === null ? "—" : d < 10 ? d.toFixed(1) : String(Math.round(d)));
+
   function renderTiles(view) {
     const o = view.openByPriority;
-    const totalOpen = o.Urgent + o.Normal + o.Low + o.Unknown;
     const tiles = [
       el("div", { className: "tile" },
         el("div", { className: "tile-label" }, "Open work orders"),
-        el("div", { className: "tile-value" }, totalOpen),
+        el("div", { className: "tile-value" }, o.Urgent + o.NonUrgent),
         el("div", { className: "prio-split" },
           el("span", { className: "prio-Urgent" }, el("b", {}, o.Urgent), " urgent"),
-          el("span", {}, el("b", {}, o.Normal), " normal"),
-          el("span", { className: "prio-Low" }, el("b", {}, o.Low), " low"),
-          o.Unknown ? el("span", {}, el("b", {}, o.Unknown), " unknown") : null))
+          el("span", {}, el("b", {}, o.NonUrgent), " non-urgent")))
     ];
 
-    // One on-time closure tile per priority
-    ["Urgent", "Normal", "Low"].forEach(p => {
+    tiles.push(speedTile(view.speedToRepair, !view.doneRows));
+
+    // On-time closure: urgent (2 days) and non-urgent (7 days)
+    ["Urgent", "NonUrgent"].forEach(p => {
       const c = view.closure[p];
       const noDone = !view.doneRows;
       const pct = noDone ? "—" : c.rate === null ? "n/a" : `${Math.round(c.rate * 100)}%`;
       tiles.push(el("div", { className: "tile" },
-        el("div", { className: "tile-label" }, `${p} closed within ${c.targetDays} day${c.targetDays > 1 ? "s" : ""}`),
+        el("div", { className: "tile-label" }, `${BUCKET_LABEL[p]} closed within ${c.targetDays} day${c.targetDays > 1 ? "s" : ""}`),
         el("div", { className: "tile-value" }, pct),
         el("div", { className: "tile-sub" },
-          noDone ? "Needs Work Done / Completed rows: export with all statuses" :
+          noDone ? "Needs Work Done / Completed work orders" :
           c.closed ? `${c.onTime} of ${c.closed} closed in the last ${cfg.thresholds.closureLookbackDays} days` :
-            `No ${p.toLowerCase()} work orders closed in the last ${cfg.thresholds.closureLookbackDays} days`)));
+            `None closed in the last ${cfg.thresholds.closureLookbackDays} days`)));
     });
     $("tiles").replaceChildren(...tiles);
   }
 
+  /** PMOP Speed to Repair: average days, created -> work done. */
+  function speedTile(s, noDone) {
+    const box = el("div", { className: "tile tile-pmop" },
+      el("div", { className: "tile-label" }, "Speed to Repair ", el("span", { className: "pmop-tag" }, "PMOP")));
+    if (!s || noDone || !s.current.n) {
+      box.append(el("div", { className: "tile-value" }, "—"),
+        el("div", { className: "tile-sub" }, noDone ? "Needs Work Done / Completed work orders"
+          : `No work done in the last ${s ? s.current.days : 30} days`));
+      return box;
+    }
+    const avg = s.current.avg;
+    const band = avg <= s.pmopTopQuartileDays ? { cls: "good", text: "Top 25%" }
+      : avg <= s.pmopMedianDays ? { cls: "warn", text: "Better than median" }
+      : { cls: "crit", text: "Behind median" };
+    const r = s.rolling;
+    const diff = r.n && r.avg !== null ? avg - r.avg : null;
+    const trend = diff === null ? "" : Math.abs(diff) < 0.05 ? " · same pace now"
+      : ` · now ${fmt1(Math.abs(diff))} days ${diff > 0 ? "slower" : "faster"}`;
+    box.title = `Days from Created to Work Done (or Completed), unit turns excluded.
+` +
+      `Last ${s.current.days} days: average ${fmt1(avg)}, median ${fmt1(s.current.median)}, ${s.current.n} work orders.
+` +
+      (r.n ? `Last ${r.days} days: average ${fmt1(r.avg)}, median ${fmt1(r.median)}, ${r.n} work orders.
+` : "") +
+      `PMOP 2024 standard: median ${s.pmopMedianDays} days, top 25% ${s.pmopTopQuartileDays} days.`;
+    box.append(
+      el("div", { className: "tile-value" }, `${fmt1(avg)} `, el("span", { className: "tile-unit" }, "days avg")),
+      el("div", { className: "tile-sub" },
+        el("span", { className: `band band-${band.cls}` }, band.text),
+        ` · last ${s.current.days} days (${s.current.n})`),
+      el("div", { className: "tile-sub" },
+        r.n ? `6-month avg ${fmt1(r.avg)} days${trend}` : "No 6-month history"),
+      el("div", { className: "tile-sub" }, `PMOP median ${s.pmopMedianDays} days · top 25% ${s.pmopTopQuartileDays} days`));
+    return box;
+  }
+
   /* ---------- Flag cards ---------- */
   function renderFlagCards(view) {
-    const cards = cfg.indicators.map(ind => {
+    // Clean view: only cards with something to act on (Dec 11, 2026).
+    const shown = cfg.indicators.filter(ind => WALKTHROUGH ||
+      (!ind.walkthroughOnly && view.available[ind.id] && view.totals[ind.id]));
+    if (!shown.length) {
+      $("flag-cards").replaceChildren(el("p", { className: "all-clear" }, "✓ Nothing flagged right now."));
+      return;
+    }
+    const cards = shown.map(ind => {
       const available = view.available[ind.id];
       const n = view.totals[ind.id];
       const cls = ["flag-card", !available ? "no-data" : n ? "has-hits" : "no-hits",
@@ -422,8 +505,8 @@
           el("span", { className: "flag-count" }, available ? n : "—"),
           el("span", { className: "flag-state" }, stateText)),
         el("div", { className: "flag-title" }, indTitle(ind)),
-        el("div", { className: "flag-rule" }, available ? indRule(ind) : missingFor(ind)),
-        el("div", {}, el("span", { className: `chip src-${ind.source}` }, ind.source)));
+        el("div", { className: "flag-rule proto" }, available ? indRule(ind) : missingFor(ind)),
+        el("div", { className: "proto" }, el("span", { className: `chip src-${ind.source}` }, ind.source)));
     });
     $("flag-cards").replaceChildren(...cards);
   }
@@ -435,50 +518,31 @@
     return `Needs column(s) not in this file: ${names.join(", ")}`;
   }
 
-  /* ---------- PM table ---------- */
+  /* ---------- PM table ----------
+   * A snapshot per PM portfolio (Dec 11, 2026): open count, urgent count,
+   * and open work orders by status. Status columns appear only when some
+   * PM has a work order in that status. Click a name to focus on that PM. */
   function renderPmTable(ev) {
-    const inds = cfg.indicators.filter(i => ev.available[i.id]);
+    const statuses = cfg.statuses.open.filter(st => ev.byPm.some(r => r.byStatus[st]));
     const head = el("thead", {}, el("tr", {},
       el("th", {}, "Property manager"),
-      el("th", { className: "num", title: "Open urgent" }, "Open U"),
-      el("th", { className: "num", title: "Open normal" }, "N"),
-      el("th", { className: "num", title: "Open low" }, "L"),
-      el("th", { className: "num", title: "Work orders with at least one flag" }, "Flagged"),
-      inds.map(i => el("th", { className: "num", title: `${indTitle(i)}: ${indRule(i)}` }, shortLabel(i)))));
+      el("th", { className: "num" }, "Open"),
+      el("th", { className: "num" }, "Urgent"),
+      statuses.map(st => el("th", { className: "num" }, st))));
 
-    const body = el("tbody", {}, ev.byPm.map(r => el("tr", {},
+    const body = el("tbody", {}, ev.byPm.map(r => el("tr", { className: state.pm === r.pm ? "row-selected" : "" },
       el("td", {}, el("button", {
-        type: "button", className: "linkish", onclick: () => { state.pm = r.pm; state.selectedFlag = ""; render(); }
+        type: "button", className: "linkish",
+        onclick: () => { state.pm = state.pm === r.pm ? "" : r.pm; state.selectedFlag = ""; render(); }
       }, r.pm)),
-      el("td", { className: "num" }, r.open.Urgent),
-      el("td", { className: "num" }, r.open.Normal),
-      el("td", { className: "num" }, r.open.Low),
-      el("td", { className: "num" }, r.flagged),
-      inds.map(i => {
-        const n = r.flags[i.id];
-        return el("td", {
-          className: `num ${n ? "cell-hit" : "cell-zero"}`,
-          title: n ? `Show ${r.pm}'s "${indTitle(i)}"` : "",
-          onclick: n ? () => { state.pm = r.pm; state.selectedFlag = i.id; render(); $("list-h").scrollIntoView({ behavior: "smooth" }); } : null
-        }, n || "·");
-      }))));
+      el("td", { className: "num strong" }, r.openTotal),
+      el("td", { className: `num ${r.open.Urgent ? "cell-urgent" : "cell-zero"}` }, r.open.Urgent || "·"),
+      statuses.map(st => el("td", { className: `num ${r.byStatus[st] ? "" : "cell-zero"}` }, r.byStatus[st] || "·")))));
     $("pm-table").replaceChildren(head, body);
   }
 
-  /** Short column headers for the PM table. */
-  function shortLabel(ind) {
-    return ({
-      openOver2: "Open >2d", openOver5: "Open >5d",
-      urgentLate: "U >2d", normalLate: "N >7d", lowLate: "L >14d",
-      urgentNotScheduled: createdHasTime ? "U unsched 4h" : "U unsched 1d", newUnassigned: "New 3d",
-      assignedNotScheduled: "Unsched 7d", scheduledPassed: "Sched passed",
-      vendorAcceptLate: "Accept >24h", missingPhotos: "No pics",
-      waitingStuck: "Waiting 3d*", workDoneNotCompleted: "Done 60d*", estimateWaiting: "Estimate 1d*"
-    })[ind.id] || indTitle(ind);
-  }
-
   /* ---------- Work order list ---------- */
-  const PRIORITY_RANK = { Urgent: 0, Normal: 1, Low: 2, Unknown: 3 };
+  const PRIORITY_RANK = { Urgent: 0, Normal: 1, Low: 2, Unknown: 3 }; // sort only
 
   /** Which rows the list shows given the current filters, sorted worst-first. */
   function listRows(view) {

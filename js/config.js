@@ -17,6 +17,10 @@
  * (no build step, no modules, opens fine from a static host or from disk).
  *
  * CHANGE LOG
+ *   v0.3 (Dec 11, 2026) - review with Jessica: PM view by the 3 portfolios
+ *        (Viviana, Ruben, Sammy); Normal + Low merged into "Non-urgent"
+ *        (7-day target); PMOP Speed to Repair benchmark; prototype notes
+ *        only in walkthrough mode (?walkthrough=1).
  *   v0.2 (Dec 7, 2026) - column names checked against Evergreen's real Work
  *        Order report; urgency switch; open > 2 / > 5 days flags; date-only
  *        Created At handling; Work Order Type values Resident / Internal /
@@ -80,9 +84,11 @@
       openAgeShortDays: 2,
       openAgeLongDays: 5,
 
-      // Closure targets by priority (Cyndi, Nov 18 call; Low from the
-      // "2 | NEW Work Order | Steps" doc: U=24-48h, N=7 days, L=14 days).
-      closeTargetDays: { Urgent: 2, Normal: 7, Low: 14 },
+      // Closure targets (Cyndi, Nov 18 call: U = 24-48h, N = 7 days).
+      // Dec 11 (Jessica): Low is almost never used, so Normal and Low share
+      // one "Non-urgent" bucket with the 7-day target. (The 14-day Low
+      // target from the New Work Order Steps doc is retired.)
+      closeTargetDays: { Urgent: 2, NonUrgent: 7 },
 
       // Jessica's examples
       newUnassignedDays: 3,          // New and still unassigned
@@ -110,6 +116,43 @@
 
       // Photo & vendor-acceptance checks only look at recent work orders.
       recentWindowDays: 30
+    },
+
+    /* ------------------------------------------------------------------
+     * Property manager groups (Dec 11, 2026, Jessica)
+     * ------------------------------------------------------------------
+     * Work orders are grouped under the PM whose PORTFOLIO the property is
+     * in. Evergreen has 3 PM portfolios. A work order is matched to a PM
+     * when the property's portfolio name contains one of the PM's match
+     * words (case-insensitive). Without portfolio data (CSV uploads) the
+     * Assigned User names are searched for the same words instead.
+     * Anything that matches nobody is grouped as otherLabel.
+     */
+    pmGroups: {
+      pms: [
+        { name: "Viviana", match: ["viviana", "bibiana"] },
+        { name: "Ruben",   match: ["ruben", "rubén"] },
+        { name: "Sammy",   match: ["sammy"] }
+      ],
+      otherLabel: "Not in a PM portfolio"
+    },
+
+    /* ------------------------------------------------------------------
+     * PMOP benchmark: Speed to Repair
+     * ------------------------------------------------------------------
+     * ProfitCoach 2024 PM Operations Standards, Maintenance Request:
+     * "Days from Maintenance Request Submitted to Work Completed", excluding
+     * make-ready / turnover work. Target: median 6 days, top 25% 3 days.
+     * Here: Created At -> Work Done On (falls back to Completed On), unit
+     * turns and canceled work orders excluded.
+     *   currentDays  = "now": work completed in the last N days
+     *   rollingDays  = comparison: work completed in the last N days
+     */
+    speedToRepair: {
+      pmopMedianDays: 6,
+      pmopTopQuartileDays: 3,
+      currentDays: 30,
+      rollingDays: 182
     },
 
     /* ------------------------------------------------------------------
@@ -163,6 +206,9 @@
       { key: "workDoneOn",      required: false, standard: true,  headers: ["Work Done On", "Work Completed On"] },
       { key: "completedOn",     required: false, standard: true,  headers: ["Completed On", "Completed Date"] },
       { key: "canceledOn",      required: false, standard: true,  headers: ["Canceled On", "Cancelled On"] },
+      // Added by the live-data relay from AppFolio's Property Directory
+      // report (Dec 11, 2026). Not in the Work Order CSV export.
+      { key: "portfolio",       required: false, standard: true,  headers: ["Portfolio", "Property Portfolio"] },
       // ---- NOT in Evergreen's report (confirmed Dec 7, 2026) -------------
       // Would need a custom field, a Realm-X flow, or the API. Kept so the
       // cards light up automatically if such a column is ever added.
@@ -184,20 +230,20 @@
      *            time of day (Evergreen's case).
      */
     indicators: [
-      { id: "openOver2", title: "Open more than 2 days", source: "Cyndi",
+      // walkthroughOnly: shown only in walkthrough mode (?walkthrough=1).
+      // Dec 11 (Jessica): the open > 2 / > 5 day cards repeat the target
+      // cards, so the delivered view leaves them out.
+      { id: "openOver2", title: "Open more than 2 days", source: "Cyndi", walkthroughOnly: true,
         rule: "Any open work order created more than 2 days ago (Oct 21 call)",
         needs: ["createdAt", "status"] },
-      { id: "openOver5", title: "Open more than 5 days", source: "Cyndi",
+      { id: "openOver5", title: "Open more than 5 days", source: "Cyndi", walkthroughOnly: true,
         rule: "Any open work order created more than 5 days ago (Oct 21 call)",
         needs: ["createdAt", "status"] },
       { id: "urgentLate", title: "Urgent past 2-day target", source: "Cyndi",
         rule: "Open urgent work order created more than 2 days ago (Nov 18 call)",
         needs: ["priority", "createdAt", "status"] },
-      { id: "normalLate", title: "Normal past 7-day target", source: "Cyndi",
-        rule: "Open normal work order created more than 7 days ago (Nov 18 call)",
-        needs: ["priority", "createdAt", "status"] },
-      { id: "lowLate", title: "Low past 14-day target", source: "Doc",
-        rule: "Open low work order created more than 14 days ago (U/N/L codes in the New Work Order Steps doc)",
+      { id: "nonUrgentLate", title: "Non-urgent, past 7-day target", source: "Cyndi",
+        rule: "Open normal or low work order created more than 7 days ago (Nov 18 call; Normal and Low merged Dec 11)",
         needs: ["priority", "createdAt", "status"] },
       { id: "urgentNotScheduled", title: "Urgent, not scheduled 4h+", source: "Jessica",
         rule: "Open urgent work order with no Scheduled Start, 4+ hours after creation",

@@ -104,6 +104,25 @@
   }
 
   /**
+   * Which of the configured PM portfolios a work order belongs to
+   * (config.pmGroups, Dec 11, 2026). Looks for each PM's match words in the
+   * property's portfolio name; when there is no portfolio data, in the
+   * Assigned User cell instead. Returns the PM's name, or otherLabel.
+   * Without config.pmGroups it falls back to pickPm (first assigned user).
+   */
+  function groupPm(portfolio, assignedUser, notAPm) {
+    const g = cfg().pmGroups;
+    if (!g || !g.pms || !g.pms.length) return pickPm(assignedUser, notAPm);
+    const hay = norm(portfolio) || norm(assignedUser);
+    const hit = g.pms.find(pm => pm.match.some(w => hay.includes(norm(w))));
+    return hit ? hit.name : g.otherLabel;
+  }
+
+  /** "Urgent" stays Urgent; Normal, Low and Unknown share the Non-urgent
+   * bucket and its 7-day target (Dec 11, 2026). */
+  const bucketOf = priority => (priority === "Urgent" ? "Urgent" : "NonUrgent");
+
+  /**
    * Is this CSV row a real work order, or report furniture?
    * AppFolio's default view groups rows by Property, and exports can carry
    * group heading rows, subtotal rows or blank lines. A real work order row
@@ -147,13 +166,15 @@
         unit: get(r, "unit"),
         priorityField,          // what the Priority column says
         priority,               // what the dashboard uses
+        bucket: bucketOf(priority), // Urgent | NonUrgent (targets, tiles)
         urgentBy,               // why it's urgent (for display)
         type: get(r, "type"),
         job,
         status: get(r, "status"),
         vendor: get(r, "vendor"),
         assignedUser: get(r, "assignedUser"),
-        pm: pickPm(get(r, "assignedUser"), notAPm),
+        portfolio: get(r, "portfolio"),
+        pm: groupPm(get(r, "portfolio"), get(r, "assignedUser"), notAPm),
         // null when the column is absent, so "no data" never reads as zero
         photoCount: map.photoCount ? parsePhotoCount(get(r, "photoCount")) : null
       };
@@ -186,10 +207,9 @@
     openOver2: (wo, ctx) => openOlderThan(wo, ctx, ctx.t.openAgeShortDays),
     openOver5: (wo, ctx) => openOlderThan(wo, ctx, ctx.t.openAgeLongDays),
 
-    // Cyndi, Nov 18 call (+ Low from the New WO Steps doc)
+    // Cyndi, Nov 18 call. Normal + Low merged into Non-urgent (Dec 11).
     urgentLate: (wo, ctx) => lateRule(wo, ctx, "Urgent"),
-    normalLate: (wo, ctx) => lateRule(wo, ctx, "Normal"),
-    lowLate: (wo, ctx) => lateRule(wo, ctx, "Low"),
+    nonUrgentLate: (wo, ctx) => lateRule(wo, ctx, "NonUrgent"),
 
     // Jessica: Urgent and not scheduled.
     //   Created At WITH time  -> 4+ hours since creation
@@ -290,10 +310,10 @@
     return days > n ? { detail: `open ${fmtDays(days)}` } : null;
   }
 
-  /** Closure targets: OPEN work order of this priority older than target. */
-  function lateRule(wo, ctx, priority) {
-    if (wo.priority !== priority || !ctx.isOpen(wo) || !wo.createdAt) return null;
-    const target = ctx.t.closeTargetDays[priority];
+  /** Closure targets: OPEN work order in this bucket older than target. */
+  function lateRule(wo, ctx, bucket) {
+    if (wo.bucket !== bucket || !ctx.isOpen(wo) || !wo.createdAt) return null;
+    const target = ctx.t.closeTargetDays[bucket];
     const days = ctx.age(wo.createdAt);
     if (days <= target) return null;
     return { detail: `${fmtDays(days)} old, target ${target}d` };
@@ -351,15 +371,25 @@
     // Per-PM summary
     const pmMap = {};
     scoped.forEach(wo => {
-      const row = pmMap[wo.pm] || (pmMap[wo.pm] = {
-        pm: wo.pm, open: { Urgent: 0, Normal: 0, Low: 0, Unknown: 0 }, openTotal: 0,
-        flags: Object.fromEntries(cfg().indicators.map(i => [i.id, 0])), flagged: 0
-      });
-      if (wo.isOpen) { row.open[wo.priority]++; row.openTotal++; }
+      const row = pmMap[wo.pm] || (pmMap[wo.pm] = newPmRow(wo.pm));
+      if (wo.isOpen) {
+        row.open[wo.bucket]++; row.openTotal++;
+        const st = canonicalStatus(wo.status);
+        row.byStatus[st] = (row.byStatus[st] || 0) + 1;
+      }
       wo.flags.forEach(f => { row.flags[f.id]++; });
       if (wo.flags.length) row.flagged++;
     });
-    const byPm = Object.values(pmMap).sort((a, b) => b.flagged - a.flagged || a.pm.localeCompare(b.pm));
+    // With PM groups configured, every configured PM gets a row (even with
+    // nothing open) in config order, and the "other" group goes last.
+    const g = cfg().pmGroups;
+    let byPm;
+    if (g && g.pms && g.pms.length) {
+      byPm = g.pms.map(p => pmMap[p.name] || newPmRow(p.name));
+      if (pmMap[g.otherLabel]) byPm.push(pmMap[g.otherLabel]);
+    } else {
+      byPm = Object.values(pmMap).sort((a, b) => b.flagged - a.flagged || a.pm.localeCompare(b.pm));
+    }
 
     // Precision of Created At: true only if most rows carry a time of day.
     const created = scoped.map(w => w.createdAt).filter(Boolean);
@@ -380,14 +410,68 @@
       available, totals, byPm, createdHasTime, urgency,
       doneRows: scoped.filter(ctx.isDone).length,
       openByPriority: countOpenByPriority(scoped),
-      closure: closureStats(scoped, ctx)
+      closure: closureStats(scoped, ctx),
+      speedToRepair: speedToRepair(workOrders, ctx)
     };
   }
 
+  function newPmRow(pm) {
+    return {
+      pm, open: { Urgent: 0, NonUrgent: 0 }, openTotal: 0, byStatus: {},
+      flags: Object.fromEntries(cfg().indicators.map(i => [i.id, 0])), flagged: 0
+    };
+  }
+
+  /** The configured spelling of a status ("scheduled" -> "Scheduled"). */
+  function canonicalStatus(s) {
+    const st = cfg().statuses;
+    return [...st.open, ...st.done, ...st.canceled].find(x => norm(x) === norm(s)) || String(s || "Unknown");
+  }
+
   function countOpenByPriority(wos) {
-    const c = { Urgent: 0, Normal: 0, Low: 0, Unknown: 0 };
-    wos.forEach(wo => { if (wo.isOpen) c[wo.priority]++; });
+    const c = { Urgent: 0, NonUrgent: 0 };
+    wos.forEach(wo => { if (wo.isOpen) c[wo.bucket]++; });
     return c;
+  }
+
+  /** Days from Created At to the work being done (Work Done On, else
+   * Completed On). Exact when both have times, else calendar days. */
+  function repairDays(wo) {
+    const end = wo.workDoneOn || wo.completedOn;
+    if (!end || !wo.createdAt) return null;
+    const d = (end.hasTime && wo.createdAt.hasTime)
+      ? (end.ms - wo.createdAt.ms) / D().DAY
+      : D().calendarDays(wo.createdAt, end.ms);
+    return d < 0 ? null : d;
+  }
+
+  /**
+   * PMOP Speed to Repair (config.speedToRepair). Uses ALL work orders
+   * passed in, minus unit turns and canceled ones, whatever the "include
+   * unit turns" toggle says: the standard excludes turnover work.
+   * Returns { current, rolling } where each is
+   *   { n, avg, median } over work done in the last N days (null if n = 0).
+   */
+  function speedToRepair(wos, ctx) {
+    const c = cfg().speedToRepair;
+    if (!c) return null;
+    const durations = [];
+    wos.forEach(wo => {
+      if (isOneOf(wo.type, cfg().unitTurnTypes) || ctx.isCanceled(wo) || !ctx.isDone(wo)) return;
+      const end = wo.workDoneOn || wo.completedOn;
+      const d = repairDays(wo);
+      if (d === null) return;
+      durations.push({ d, ago: ctx.age(end) });
+    });
+    const stats = days => {
+      const xs = durations.filter(x => x.ago >= 0 && x.ago <= days).map(x => x.d).sort((a, b) => a - b);
+      if (!xs.length) return { n: 0, avg: null, median: null, days };
+      const mid = Math.floor(xs.length / 2);
+      const median = xs.length % 2 ? xs[mid] : (xs[mid - 1] + xs[mid]) / 2;
+      return { n: xs.length, avg: xs.reduce((a, b) => a + b, 0) / xs.length, median, days };
+    };
+    return { current: stats(c.currentDays), rolling: stats(c.rollingDays),
+      pmopMedianDays: c.pmopMedianDays, pmopTopQuartileDays: c.pmopTopQuartileDays };
   }
 
   /**
@@ -400,11 +484,11 @@
    */
   function closureStats(wos, ctx) {
     const out = {};
-    ["Urgent", "Normal", "Low"].forEach(p => {
+    ["Urgent", "NonUrgent"].forEach(p => {
       const target = ctx.t.closeTargetDays[p];
       let closed = 0, onTime = 0;
       wos.forEach(wo => {
-        if (wo.priority !== p || !ctx.isDone(wo) || !wo.createdAt) return;
+        if (wo.bucket !== p || !ctx.isDone(wo) || !wo.createdAt) return;
         const end = wo.workDoneOn || wo.completedOn;
         if (!end) return;
         const ago = ctx.age(end);
@@ -420,6 +504,6 @@
     return out;
   }
 
-  window.EPM.indicators = { mapColumns, normalize, evaluate, pickPm, normalizePriority,
+  window.EPM.indicators = { mapColumns, normalize, evaluate, pickPm, groupPm, normalizePriority,
     urgencySources, isWorkOrderRow, RULES };
 })();

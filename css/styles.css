@@ -65,6 +65,8 @@
 /* The HTML "hidden" attribute must win over display rules below (logo swap,
    banner, dashboard). */
 [hidden] { display: none !important; }
+/* Walkthrough mode (?walkthrough=1, js/app.js): prototype-only elements. */
+body:not(.walkthrough) .proto { display: none !important; }
 html, body { margin: 0; }
 body {
   font-family: var(--font);
@@ -268,3 +270,20 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
 }
 .clamp-toggle:hover { text-decoration: underline; }
 .clamp-toggle:focus-visible { outline: 2px solid #21C1ED; outline-offset: 2px; border-radius: 2px; }
+
+/* ---------- Dec 11, 2026: clean view ---------- */
+.loading-msg { font-size: 15px; color: var(--text-2); margin: 0; }
+.all-clear { color: var(--good); font-weight: 500; margin: 4px 0; }
+.tile-pmop { border-color: var(--brand-primary); box-shadow: inset 4px 0 0 var(--brand-primary); }
+.pmop-tag {
+  font-size: 10px; font-weight: 600; letter-spacing: .04em; padding: 1px 6px; border-radius: 999px;
+  background: var(--brand-soft); color: var(--brand-primary); vertical-align: middle;
+}
+.tile-unit { font-size: 14px; font-weight: 400; color: var(--text-2); }
+.band { font-weight: 600; padding: 1px 6px; border-radius: 4px; }
+.band-good { color: var(--good); background: var(--good-soft); }
+.band-warn { color: var(--warn); background: var(--warn-soft); }
+.band-crit { color: var(--crit); background: var(--crit-soft); }
+.data-table td.strong { font-weight: 600; }
+.data-table tr.row-selected td { background: var(--brand-soft); }
+.cell-urgent { color: var(--crit); font-weight: 600; }
