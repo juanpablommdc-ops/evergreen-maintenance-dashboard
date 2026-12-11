@@ -5,7 +5,7 @@
  * AppFolio. No network, no real keys.      node tests/relay-tests.mjs
  */
 import assert from "node:assert";
-import { onRequestGet, fetchAllRows, buildBody, slimRow, normKey, ALL_STATUSES, FIELDS }
+import { onRequestGet, fetchAllRows, buildBody, slimRow, normKey, ALL_STATUSES, FIELDS, pickPortfolioKey }
   from "../functions/api/work-orders.js";
 
 let passed = 0;
@@ -120,6 +120,63 @@ await test("column_names=1 returns names only, never values", async () => {
     const text = await res.text();
     assert.ok(!text.includes("x@y"));
     assert.deepStrictEqual(JSON.parse(text).columnNames, ["work_order_number", "primary_resident_email"]);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+console.log("Portfolios (Property Directory join, Dec 11)");
+
+await test("portfolio column picked by name, never an id column", () => {
+  assert.strictEqual(pickPortfolioKey(["property_id", "portfolio_id", "portfolio"]), "portfolio");
+  assert.strictEqual(pickPortfolioKey(["Property ID", "Portfolio Name"]), "Portfolio Name");
+  assert.strictEqual(pickPortfolioKey(["property_id", "portfolio_id"]), null);
+});
+
+await test("work orders get ONLY a portfolio field from the directory, joined on property_id", async () => {
+  const realFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(url);
+    if (url.includes("work_order")) return ok({ results: [
+      { work_order_number: "1", property_id: "10" }, { work_order_number: "2", property_id: "99" }] });
+    return ok({ results: [{ property_id: "10", portfolio: "Sammy PM", owner_name: "Secret Owner", owner_bank: "123" }] });
+  };
+  try {
+    const res = await onRequestGet({ request: accessReq(), env });
+    const text = await res.text();
+    const data = JSON.parse(text);
+    assert.ok(urls[1].endsWith("/api/v2/reports/property_directory.json"));
+    assert.deepStrictEqual(data.rows, [
+      { work_order_number: "1", property_id: "10", portfolio: "Sammy PM" },
+      { work_order_number: "2", property_id: "99", portfolio: "" }]);
+    assert.strictEqual(data.portfolioError, null);
+    assert.ok(!text.includes("Secret Owner") && !text.includes("123\""));
+  } finally { globalThis.fetch = realFetch; }
+});
+
+await test("directory failure still returns work orders, with portfolioError", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => url.includes("work_order")
+    ? ok({ results: [{ work_order_number: "1", property_id: "10" }] })
+    : new Response("forbidden", { status: 403 });
+  try {
+    const res = await onRequestGet({ request: accessReq(), env });
+    const data = await res.json();
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(data.rows, [{ work_order_number: "1", property_id: "10" }]);
+    assert.match(data.portfolioError, /403/);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+await test("column_names=property_directory returns directory names only", async () => {
+  const realFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async (url) => { urls.push(url); return ok({ results: [{ property_id: "1", portfolio: "X PM", owner_name: "Secret" }] }); };
+  try {
+    const res = await onRequestGet({ request: new Request("https://x/api/work-orders?column_names=property_directory", { headers: { "cf-access-jwt-assertion": "j" } }), env });
+    const text = await res.text();
+    assert.ok(urls[0].endsWith("property_directory.json"));
+    assert.ok(!text.includes("Secret") && !text.includes("X PM"));
+    assert.deepStrictEqual(JSON.parse(text).columnNames, ["property_id", "portfolio", "owner_name"]);
   } finally { globalThis.fetch = realFetch; }
 });
 

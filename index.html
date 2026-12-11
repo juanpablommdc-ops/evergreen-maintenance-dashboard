@@ -18,26 +18,28 @@
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex, nofollow">
   <title>Maintenance Dashboard · Evergreen Property Management</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261208a">
+  <link rel="stylesheet" href="css/styles.css?v=20261211a">
 </head>
 <body>
 
   <!-- =========================================================
        Header. Colors and fonts follow Evergreen's brand kit
-       (css/styles.css). LOGO PENDING: drop the file at
-       assets/logo.png and it replaces the placeholder automatically
-       (js/app.js shows it once it loads).
+       (css/styles.css). LOGO: drop the file at assets/logo.png and
+       js/app.js shows it once it loads; until then no logo is shown.
+
+       WALKTHROUGH MODE: elements with class "proto" (prototype notes,
+       CSV/sample buttons, extra controls) only show with ?walkthrough=1
+       in the address. See js/app.js.
        ========================================================= -->
   <header class="site-header">
     <div class="brand">
       <img id="logo-img" class="logo-img" src="assets/logo.png" alt="Evergreen Property Management" hidden>
-      <div id="logo-placeholder" class="logo-placeholder" title="Logo file pending">Logo</div>
       <div>
         <div class="brand-name">Evergreen Property Management</div>
         <h1>Maintenance Dashboard</h1>
       </div>
     </div>
-    <span class="draft-badge">Draft v0.2 · Dec 7, 2026</span>
+    <span class="draft-badge proto">Draft v0.3 · Dec 11, 2026 · walkthrough</span>
   </header>
 
   <!-- =========================================================
@@ -45,10 +47,10 @@
        ========================================================= -->
   <section class="toolbar" aria-label="Data and filters">
     <div class="toolbar-group">
-      <label class="btn" for="file-input">Upload Work Order CSV</label>
+      <button id="live-btn" class="btn btn-primary" type="button">Refresh live data</button>
+      <label class="btn proto" for="file-input">Upload Work Order CSV</label>
       <input id="file-input" type="file" accept=".csv,text/csv" hidden>
-      <button id="live-btn" class="btn btn-primary" type="button">Load live data</button>
-      <button id="sample-btn" class="btn" type="button">Load sample data</button>
+      <button id="sample-btn" class="btn proto" type="button">Load sample data</button>
     </div>
 
     <div class="toolbar-group">
@@ -56,15 +58,15 @@
         <span>Property manager</span>
         <select id="pm-select" disabled><option value="">All PMs</option></select>
       </label>
-      <label class="field">
+      <label class="field proto">
         <span>As of (Pacific)</span>
         <input id="asof-input" type="datetime-local" disabled>
       </label>
-      <label class="field">
+      <label class="field proto">
         <span>Not a PM <small>(comma-separated)</small></span>
         <input id="notpm-input" type="text" placeholder="e.g. Maintenance Manager name" disabled>
       </label>
-      <label class="check">
+      <label class="check proto">
         <input id="turns-input" type="checkbox" disabled>
         <span>Include unit turns</span>
       </label>
@@ -77,13 +79,16 @@
 
   <p class="privacy-note">
     <span aria-hidden="true">🔒</span>
-    Live data comes straight from AppFolio through this site's private relay, without resident contact details. Uploaded files stay in this browser tab. Nothing is saved; closing the tab clears it.
+    Live from AppFolio, without resident contact details. Nothing is saved; closing the tab clears it.
+    <span id="source-label" class="muted"></span>
   </p>
 
   <main id="main">
     <!-- Shown until a CSV is loaded -->
     <section id="empty-state" class="card empty">
-      <h2>Start here</h2>
+      <p id="loading-msg" class="loading-msg">Loading live data from AppFolio…</p>
+      <div class="proto">
+      <h2>Or use a CSV</h2>
       <ol>
         <li>In AppFolio, open the <strong>Work Order</strong> report.</li>
         <li><strong>Set the Status filter to include all statuses.</strong> The default filter leaves out Work Done and Completed, and without them the closure rates can't be calculated.</li>
@@ -91,6 +96,7 @@
         <li>Export as CSV and upload it with the button above. Grouping by Property is fine; group rows are skipped.</li>
       </ol>
       <p>Want to look around first? Click <strong>Load sample data</strong>. It's 100% made up.</p>
+      </div>
     </section>
 
     <!-- Everything below is filled in by js/app.js once data is loaded -->
@@ -104,7 +110,7 @@
 
       <section aria-labelledby="flags-h">
         <h2 id="flags-h">Flags <span class="muted">· click a card to list its work orders</span></h2>
-        <div class="legend">
+        <div class="legend proto">
           <span class="chip src-Cyndi">Cyndi</span> asked for by Cyndi (Oct 21 or Nov 18 call)
           <span class="chip src-Jessica">Jessica</span> ProfitCoach examples
           <span class="chip src-Doc">Doc</span> from Evergreen's documents
@@ -130,7 +136,7 @@
         <div class="table-wrap"><table id="wo-table" class="data-table"></table></div>
       </section>
 
-      <details class="card" id="columns-panel">
+      <details class="card proto" id="columns-panel">
         <summary>Column check: what the dashboard found in your file</summary>
         <div id="columns-body"></div>
       </details>
@@ -138,15 +144,16 @@
   </main>
 
   <footer class="site-footer">
-    Draft prototype by ProfitCoach Data-Driven Process Design. Fonts: Inter and Playfair Display (SIL Open Font License), served from this site. Thresholds live in <code>js/config.js</code>.
+    Built by ProfitCoach Data-Driven Process Design. Speed to Repair benchmark: ProfitCoach 2024 PM Operations Standards.
+    <span class="proto">Fonts: Inter and Playfair Display (SIL Open Font License), served from this site. Thresholds live in <code>js/config.js</code>.</span>
   </footer>
 
   <!-- Plain scripts, loaded in order. No build step, no external code. -->
-  <script src="js/config.js?v=20261208a"></script>
-  <script src="js/csv.js?v=20261208a"></script>
-  <script src="js/dates.js?v=20261208a"></script>
-  <script src="js/indicators.js?v=20261208a"></script>
-  <script src="sample-data/sample-data.js?v=20261208a"></script>
-  <script src="js/app.js?v=20261208a"></script>
+  <script src="js/config.js?v=20261211a"></script>
+  <script src="js/csv.js?v=20261211a"></script>
+  <script src="js/dates.js?v=20261211a"></script>
+  <script src="js/indicators.js?v=20261211a"></script>
+  <script src="sample-data/sample-data.js?v=20261211a"></script>
+  <script src="js/app.js?v=20261211a"></script>
 </body>
 </html>

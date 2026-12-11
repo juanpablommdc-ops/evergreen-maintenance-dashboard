@@ -25,7 +25,9 @@ NOT_A_PM = {"riley park", "morgan lee"}
 
 OPEN = {"new", "estimate requested", "estimated", "assigned", "scheduled", "waiting"}
 DONE = {"work done", "ready to bill", "completed", "completed no need to bill"}
-TARGET = {"Urgent": 2, "Normal": 7, "Low": 14}
+TARGET = {"Urgent": 2, "NonUrgent": 7}     # Dec 11: Normal + Low merged
+PM_GROUPS = {"Viviana": ["viviana", "bibiana"], "Ruben": ["ruben", "rubén"], "Sammy": ["sammy"]}
+OTHER = "Not in a PM portfolio"
 
 
 def parse(s):
@@ -56,11 +58,12 @@ wos = [r for r in raw if is_work_order(r)]
 skipped = len(raw) - len(wos)
 scoped = [r for r in wos if r["Work Order Type"] != "Unit Turn"]
 
-tot = {k: 0 for k in ["openOver2", "openOver5", "urgentLate", "normalLate", "lowLate",
+tot = {k: 0 for k in ["openOver2", "openOver5", "urgentLate", "nonUrgentLate",
                       "urgentNotScheduled", "newUnassigned", "assignedNotScheduled", "scheduledPassed",
                       "waitingStuck", "workDoneNotCompleted",
                       "estimateWaiting"]}
-open_by = {"Urgent": 0, "Normal": 0, "Low": 0, "Unknown": 0}
+open_by = {"Urgent": 0, "NonUrgent": 0}
+repair = []   # (days, done_ago) for Speed to Repair
 urg = {"priorityOnly": 0, "tagOnly": 0, "both": 0}
 closure = {p: [0, 0] for p in TARGET}
 pms = set()
@@ -69,12 +72,13 @@ for r in scoped:
     st = r["Status"].strip().lower()
     by_prio = r["Priority"] == "Urgent"
     by_tag = "(u)" in r["Job Description"].lower()
-    prio = "Urgent" if (by_prio or by_tag) else r["Priority"]
+    prio = "Urgent" if (by_prio or by_tag) else "NonUrgent"
     created = parse(r["Created At"])
     sched = parse(r["Scheduled Start"])
     age = age_days(created)
-    names = [n.strip() for n in r["Assigned User"].split(",") if n.strip()]
-    pms.add(next((n for n in names if n.lower() not in NOT_A_PM), "No PM listed"))
+    # No portfolio column in the sample: PM group comes from Assigned User.
+    hay = " ".join(r["Assigned User"].lower().split())
+    pms.add(next((pm for pm, ws in PM_GROUPS.items() if any(w in hay for w in ws)), OTHER))
 
     if st in OPEN:
         open_by[prio] += 1
@@ -85,7 +89,7 @@ for r in scoped:
         if age > 2: tot["openOver2"] += 1
         if age > 5: tot["openOver5"] += 1
         if age > TARGET[prio]:
-            tot[{"Urgent": "urgentLate", "Normal": "normalLate", "Low": "lowLate"}[prio]] += 1
+            tot[{"Urgent": "urgentLate", "NonUrgent": "nonUrgentLate"}[prio]] += 1
         if prio == "Urgent" and not sched and age >= 1:      # date-only rule
             tot["urgentNotScheduled"] += 1
         if sched and age_days(sched) >= 1:
@@ -124,4 +128,25 @@ check("urgent by source", urg, js["urgency"])
 check("non-work-order rows", skipped, js["skippedRows"])
 check("work orders", len(wos), js["workOrders"])
 check("PMs", sorted(pms), js["pms"])
+
+# Speed to Repair: all work orders except unit turns and canceled, done ones
+# only, created -> work done (else completed), whole calendar days.
+for r in wos:
+    if r["Work Order Type"] == "Unit Turn" or r["Status"].strip().lower() not in DONE:
+        continue
+    created = parse(r["Created At"])
+    end = parse(r["Work Done On"]) or parse(r["Completed On"])
+    if not created or not end:
+        continue
+    c = created.date() if isinstance(created, datetime) else created
+    e = end.astimezone(PT).date() if isinstance(end, datetime) else end
+    d = (e - c).days
+    if d >= 0:
+        repair.append((d, age_days(end)))
+def stats(days):
+    xs = sorted(d for d, ago in repair if 0 <= ago <= days)
+    return [len(xs), round(sum(xs) / len(xs), 6) if xs else None]
+s2r = js["speedToRepair"]
+check("speed to repair 30d", stats(30), [s2r["current"]["n"], round(s2r["current"]["avg"], 6) if s2r["current"]["avg"] is not None else None])
+check("speed to repair 182d", stats(182), [s2r["rolling"]["n"], round(s2r["rolling"]["avg"], 6) if s2r["rolling"]["avg"] is not None else None])
 sys.exit(0 if ok else 1)

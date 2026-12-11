@@ -47,7 +47,7 @@
  * dashboard maps them to its fields the same way it maps CSV headers
  * (js/config.js > columns; underscores are treated as spaces). */
 export const FIELDS = [
-  "work_order_number", "property_name", "unit_name", "priority", "work_order_type",
+  "work_order_number", "property_id", "property_name", "unit_name", "priority", "work_order_type",
   "job_description", "status", "vendor", "assigned_user", "created_at",
   "scheduled_start", "estimated_on", "work_completed_on", "completed_on", "canceled_on"
 ];
@@ -114,8 +114,11 @@ function json(status, data) {
   });
 }
 
-/** Fetch all pages. Returns {rows} or {error, status}. */
-export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, withColumns = true, namesOnly = false } = {}) {
+/** Fetch all pages. Returns {rows} or {error, status}.
+ * report / body / slim default to the Work Order report; the Property
+ * Directory call (fetchPortfolios) reuses the same paging and host checks. */
+export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, withColumns = true, namesOnly = false,
+  report = "work_order", body = null, slim = slimRow } = {}) {
   const base = `https://${env.APPFOLIO_DATABASE}.appfolio.com`;
   const auth = "Basic " + btoa(`${env.APPFOLIO_CLIENT_ID}:${env.APPFOLIO_CLIENT_SECRET}`);
   const lookbackDays = Math.max(1, parseInt(env.LOOKBACK_DAYS || "730", 10) || 730);
@@ -125,11 +128,11 @@ export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, w
     "x-request-timeout": String(REQUEST_TIMEOUT_S)
   };
 
-  const reportUrl = `${base}/api/v2/reports/work_order.json`;
+  const reportUrl = `${base}/api/v2/reports/${report}.json`;
   let res = await fetchImpl(reportUrl, {
     method: "POST",
     headers: { ...headers, "content-type": "application/json" },
-    body: JSON.stringify(buildBody({ lookbackDays, now, withColumns }))
+    body: JSON.stringify(body || buildBody({ lookbackDays, now, withColumns }))
   });
 
   const rows = [];
@@ -146,7 +149,7 @@ export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, w
     // Setup aid: column NAMES only (no values), to map fields AppFolio names
     // differently from the CSV. Never returns any row data.
     if (namesOnly) return { names: Object.keys((data.results || [])[0] || {}) };
-    for (const r of data.results || []) rows.push(slimRow(r));
+    for (const r of data.results || []) rows.push(slim(r));
     if (!data.next_page_url || page + 1 >= MAX_PAGES) {
       return { rows, truncated: Boolean(data.next_page_url) };
     }
@@ -169,6 +172,44 @@ export async function fetchAllRows(env, { now = new Date(), fetchImpl = fetch, w
   }
 }
 
+/*
+ * PORTFOLIOS (Dec 11, 2026)
+ * The dashboard groups work orders by the PM portfolio of the property.
+ * The Work Order report has no portfolio column, so the relay also reads
+ * AppFolio's Property Directory report and adds ONE field, "portfolio", to
+ * each work order, joined on property_id. Nothing else from the directory
+ * (owners, addresses, bank details...) leaves this function.
+ * The portfolio column is found by name: the first column whose name is
+ * "portfolio" (any case/spacing), else one containing "portfolio" but not
+ * "id". If the directory call fails, work orders still load without it and
+ * the response says why (portfolioError).
+ */
+export function pickPortfolioKey(names) {
+  const n = names.map(k => [k, normKey(k)]);
+  const exact = n.find(([, v]) => v === "portfolio" || v === "portfolio name");
+  if (exact) return exact[0];
+  const loose = n.find(([, v]) => v.includes("portfolio") && !/\bid\b/.test(v));
+  return loose ? loose[0] : null;
+}
+
+export async function fetchPortfolios(env, opts = {}) {
+  let portfolioKey = null, idKey = null;
+  const slim = r => {
+    const names = Object.keys(r || {});
+    if (!portfolioKey) portfolioKey = pickPortfolioKey(names);
+    if (!idKey) idKey = names.find(k => normKey(k) === "property id") || null;
+    return { id: idKey ? String(r[idKey] ?? "") : "", portfolio: portfolioKey ? String(r[portfolioKey] ?? "") : "" };
+  };
+  const r = await fetchAllRows(env, { ...opts, report: "property_directory",
+    body: { property_visibility: "all" }, slim });
+  if (r.error) return { error: `${r.error}${r.detail ? " · " + r.detail : ""}` };
+  if (!portfolioKey) return { error: "no portfolio column in the Property Directory report" };
+  if (!idKey) return { error: "no property_id column in the Property Directory report" };
+  const byId = {};
+  for (const row of r.rows) if (row.id) byId[row.id] = row.portfolio;
+  return { byId };
+}
+
 export async function onRequestGet({ request, env }) {
   // 1. Login check. Cloudflare Access adds this header to every request it
   //    lets through; a request without it skipped the login screen.
@@ -185,8 +226,11 @@ export async function onRequestGet({ request, env }) {
   }
 
   try {
-    if (new URL(request.url).searchParams.get("column_names") === "1") {
-      const r = await fetchAllRows(env, { withColumns: false, namesOnly: true });
+    const cn = new URL(request.url).searchParams.get("column_names");
+    if (cn === "1" || cn === "property_directory") {
+      const r = cn === "1"
+        ? await fetchAllRows(env, { withColumns: false, namesOnly: true })
+        : await fetchAllRows(env, { namesOnly: true, report: "property_directory", body: { property_visibility: "all" } });
       return r.error ? json(502, { error: r.error, detail: r.detail || "" }) : json(200, { columnNames: r.names });
     }
     let result = await fetchAllRows(env);
@@ -199,8 +243,20 @@ export async function onRequestGet({ request, env }) {
       // 401/403 = bad or under-privileged keys; 422 = report timed out.
       return json(502, { error: result.error, detail: result.detail || "" });
     }
+    // Add each work order's portfolio (see PORTFOLIOS above).
+    let portfolioError = null;
+    const p = await fetchPortfolios(env).catch(e => ({ error: String(e && e.message || e).slice(0, 200) }));
+    if (p.error) portfolioError = p.error;
+    else {
+      for (const row of result.rows) {
+        const idKey = Object.keys(row).find(k => normKey(k) === "property id");
+        const id = idKey ? row[idKey] : "";
+        row.portfolio = (id && p.byId[id]) || "";
+      }
+    }
     return json(200, {
-      source: "AppFolio Reports API v2 · Work Order",
+      source: "AppFolio Reports API v2 · Work Order + Property Directory (portfolio)",
+      portfolioError,
       fetchedAt: new Date().toISOString(),
       count: result.rows.length,
       truncated: result.truncated,

@@ -47,8 +47,8 @@ Based on a read-only check of Evergreen's AppFolio Work Order report, website an
 ## Tests
 
 ```bash
-node tests/run-tests.js          # 34 unit tests: CSV, Pacific time, calendar-day ages, urgency, group rows, every rule
-node tests/relay-tests.mjs       # 9 tests: AppFolio relay against a fake AppFolio
+node tests/run-tests.js          # 39 unit tests: CSV, Pacific time, calendar-day ages, urgency, PM groups, Speed to Repair, every rule
+node tests/relay-tests.mjs       # 15 tests: AppFolio relay (incl. portfolio join) against a fake AppFolio
 python3 tests/check_sample.py    # independent Python re-implementation; must match the JS totals exactly
 python3 tools/generate_sample_data.py   # regenerate the synthetic sample (seeded, reproducible)
 ```
@@ -83,16 +83,20 @@ Unverified: whether the CSV adds title lines, and the exact format of group rows
 
 ## Indicators
 
+**Clean view vs walkthrough (Dec 11, 2026).** The live site opens the clean view: data loads automatically, and only flag cards with something to act on are shown. Add `?walkthrough=1` to the address to show the prototype explanations (rule text and sources on each card, the notes banner, all cards, CSV/sample buttons, As-of / Not-a-PM controls, column check).
+
+**PM portfolios.** The relay adds each property's portfolio from AppFolio's Property Directory report (one field, joined on property_id). Work orders are grouped by `config.pmGroups`; without portfolio data, Assigned User names are matched instead.
+
 All thresholds are in `js/config.js › thresholds`. "Urgent" follows `config.urgency` (Priority **or** "(U)" tag, as a proposal). Open statuses: New, Estimate Requested, Estimated, Assigned, Scheduled, Waiting. Unit Turn is excluded by default (toggle).
 
 | ID | Indicator | Source | Rule (date-only Created At) | Threshold |
 |---|---|---|---|---|
-| A | Open by priority, per PM | Cyndi | count of open urgent / normal / low | none |
-| — | **Open more than 2 days** | Cyndi, Oct 21 | any open WO, age > threshold | 2 days |
-| — | **Open more than 5 days** | Cyndi, Oct 21 | any open WO, age > threshold | 5 days |
+| A | Open by PM portfolio (Viviana, Ruben, Sammy) and status | Cyndi; Jessica Dec 11 | count of open work orders, urgent, and per status | none |
+| S | **Speed to Repair** (PMOP) | ProfitCoach 2024 PM Ops Standards | average days Created → Work Done (else Completed), unit turns and canceled excluded; last 30 days vs last 182 days | PMOP median 6 days, top 25% 3 days |
+| — | Open more than 2 days | Cyndi, Oct 21 | any open WO, age > threshold. *Walkthrough mode only since Dec 11* | 2 days |
+| — | Open more than 5 days | Cyndi, Oct 21 | any open WO, age > threshold. *Walkthrough mode only since Dec 11* | 5 days |
 | B | Urgent past target | Cyndi, Nov 18 | open urgent, age > target; plus on-time % closed in the last 30 days | 2 days |
-| C | Normal past target | Cyndi, Nov 18 | same | 7 days |
-| C2 | Low past target | Doc (New WO Steps) | same | 14 days |
+| C | Non-urgent past target | Cyndi, Nov 18; Normal + Low merged Dec 11 | open normal or low, age > target | 7 days |
 | E | Urgent, not scheduled | Jessica | **date only:** open urgent, no Scheduled Start, created on an earlier day. With times it would be 4 hours | 1 day (4h if timed) |
 | F | New & unassigned | Jessica | status New, no vendor, age ≥ threshold | 3 days |
 | D | Assigned, not scheduled | Jessica | vendor set, no Scheduled Start, age since **creation** ≥ threshold (no assignment date in the report) | 7 days |
