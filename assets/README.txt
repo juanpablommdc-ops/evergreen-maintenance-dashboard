@@ -1,3 +1,2 @@
-Put Evergreen's logo here as logo.png.
-index.html already points to assets/logo.png; js/app.js shows it automatically
-and hides the dashed placeholder once the file loads.
+Evergreen logo (assets/logo.png), from the brand kit Jessica shared (Dec 2026).
+index.html points to assets/logo.png; js/app.js shows it once the file loads.
