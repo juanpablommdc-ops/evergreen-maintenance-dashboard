@@ -287,3 +287,65 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
 .data-table td.strong { font-weight: 600; }
 .data-table tr.row-selected td { background: var(--brand-soft); }
 .cell-urgent { color: var(--crit); font-weight: 600; }
+
+/* ---------- Dec 14, 2026: dark mode ----------
+ * js/theme.js sets data-theme="dark" on <html> (follows the computer's
+ * setting unless the header button was used). Brand green #007046 is too
+ * dark to read on a dark page, so headings and links use a lighter green
+ * from the same family; the header keeps a deep brand green. Status colors
+ * are lightened so they stay readable (all >= 4.5:1 on the dark surfaces).
+ */
+.header-actions { display: flex; align-items: center; gap: 10px; }
+.theme-btn {
+  font: inherit; font-size: 13px; cursor: pointer; padding: 5px 12px; border-radius: 999px;
+  color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.4);
+}
+.theme-btn:hover { background: rgba(255,255,255,.22); }
+.theme-btn:focus-visible { outline: 2px solid var(--brand-accent-2); outline-offset: 2px; }
+
+/* Screen only: printouts always use the light colors. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --brand-primary: #4cc08a;   /* headings, links, borders on dark */
+    --brand-dark:    #a7dcc2;   /* table headers, note text */
+    --brand-soft:    #173328;   /* card tints */
+
+    --surface:   #161f1b;
+    --page:      #0e1512;
+    --line:      #2b3a33;
+    --text:      #e6ece9;
+    --text-2:    #a8b6af;
+    --text-3:    #7f8d87;
+
+    --crit:      #ff7b7b;
+    --crit-soft: #3b1d1f;
+    --warn:      #f2b84b;
+    --warn-soft: #382c12;
+    --good:      #63cf86;
+    --good-soft: #163021;
+  }
+  :root[data-theme="dark"] .site-header { background: #00573a; border-bottom-color: #003b27; }
+  :root[data-theme="dark"] .btn,
+  :root[data-theme="dark"] .field select,
+  :root[data-theme="dark"] .field input,
+  :root[data-theme="dark"] .chip { background: #1d2823; }
+  :root[data-theme="dark"] .btn-primary { background: var(--brand-accent); color: #1A1A1A; }
+  :root[data-theme="dark"] .privacy-note { border-bottom-color: var(--line); }
+  :root[data-theme="dark"] .tile { border-color: #24493a; }
+  :root[data-theme="dark"] .banner { border-color: #6b531c; }
+  :root[data-theme="dark"] .flag-card.no-data,
+  :root[data-theme="dark"] .data-table tbody tr:hover { background: #1b2521; }
+  :root[data-theme="dark"] .flag-chip.sev-high { color: #ffb3b3; border-color: #6a2e31; }
+  :root[data-theme="dark"] .flag-chip.sev-med  { color: #f7d28a; border-color: #6b531c; }
+  :root[data-theme="dark"] .flag-chip.sev-low  { background: #1f2925; }
+  :root[data-theme="dark"] .src-Cyndi    { border-color: #4a6584; color: #b9d0ea; background: #1a2735; }
+  :root[data-theme="dark"] .src-Jessica  { border-color: #6a5b93; color: #d3c8f0; background: #251f38; }
+  :root[data-theme="dark"] .src-Doc      { border-color: #5a6d50; color: #c9dabd; background: #1e281a; }
+  :root[data-theme="dark"] .src-Proposal { border-color: #8a7140; color: #ecd39c; background: #2d2512; }
+  :root[data-theme="dark"] .filter-pill button { color: var(--text); }
+}
+
+@media print {
+  .theme-btn { display: none !important; }
+}
