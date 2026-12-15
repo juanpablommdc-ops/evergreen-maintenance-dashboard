@@ -45,7 +45,9 @@
     includeUnitTurns: false,
     pm: "",            // "" = all PMs
     selectedFlag: "",  // indicator id the list is filtered to ("" = any flag)
-    showAll: false     // show every work order, not just flagged ones
+    showAll: false,    // show every work order, not just flagged ones
+    query: "",         // work order search text
+    fetchedAt: 0       // when live data was last loaded (ms), for "Updated X min ago"
   };
 
   /** Tiny DOM helper: el("td", {className: "num"}, "text or node", ...) */
@@ -185,8 +187,9 @@
       notices: notices || [],
       sourceLabel: sourceLabel || `· Source: ${fileName}`,
       asOf: asOf || roundToMinute(Date.now()),
-      pm: "", selectedFlag: "", showAll: false
+      pm: "", selectedFlag: "", showAll: false, query: ""
     });
+    $("search-input").value = "";
 
     // Enable and pre-fill controls
     ["pm-select", "asof-input", "notpm-input", "turns-input", "print-btn"].forEach(id => { $(id).disabled = false; });
@@ -207,6 +210,7 @@
     if (!file) return;
     // FileReader reads the file locally; nothing leaves the machine.
     const reader = new FileReader();
+    state.fetchedAt = 0;
     reader.onload = () => loadCsvText(String(reader.result), { fileName: file.name, isSample: false });
     reader.onerror = () => alert("Sorry, that file couldn't be read.");
     reader.readAsText(file);
@@ -241,6 +245,7 @@
       const when = new Date(data.fetchedAt);
       const notices = [];
       if (data.truncated) notices.push("AppFolio returned more rows than the page limit, so the oldest work orders may be missing.");
+      state.fetchedAt = when.getTime();
       if (data.portfolioError) notices.push(`Portfolio data couldn't be loaded (${data.portfolioError}), so work orders are grouped by Assigned User instead.`);
       loadRecords(headers, rows, {
         fileName: `Live from AppFolio · ${D.display({ ms: when.getTime(), hasTime: true })} Pacific`,
@@ -261,6 +266,7 @@
   if (/^https?:$/.test(location.protocol)) loadLive({ quiet: true });
 
   $("sample-btn").addEventListener("click", () => {
+    state.fetchedAt = 0;
     const s = window.EPM_SAMPLE;
     loadCsvText(s.csv, {
       fileName: "sample-work-orders.csv (synthetic)",
@@ -286,6 +292,30 @@
   $("turns-input").addEventListener("change", e => { state.includeUnitTurns = e.target.checked; render(); });
   $("showall-input").addEventListener("change", e => { state.showAll = e.target.checked; renderList(lastView); });
   $("print-btn").addEventListener("click", () => window.print());
+
+  /* Work order search (Dec 15, 2026): matches WO #, property, unit, job,
+   * vendor, status and PM. While searching, every work order in scope is
+   * searched, not only the flagged ones (a flag card filter still applies). */
+  let searchTimer = null;
+  $("search-input").addEventListener("input", e => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { state.query = e.target.value.trim(); renderList(lastView); }, 150);
+  });
+  $("search-input").addEventListener("keydown", e => {
+    if (e.key === "Escape" && e.target.value) { e.target.value = ""; state.query = ""; renderList(lastView); }
+  });
+
+  /* "Updated 2 min ago" next to Refresh (live data only). */
+  function renderUpdatedAgo() {
+    const span = $("updated-ago");
+    if (!state.fetchedAt) { span.textContent = ""; return; }
+    const mins = Math.floor((Date.now() - state.fetchedAt) / 60000);
+    span.textContent = mins < 1 ? "Updated just now"
+      : mins < 60 ? `Updated ${mins} min ago`
+      : `Updated ${Math.floor(mins / 60)} h ${mins % 60} min ago`;
+    span.title = `Loaded from AppFolio at ${new Date(state.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  }
+  setInterval(renderUpdatedAgo, 30000);
   $("download-btn").addEventListener("click", () => downloadList(lastView));
 
   /* ======================================================================
@@ -334,6 +364,7 @@
     renderPmTable(everyone);
     renderList(view);
     renderColumns(all);
+    renderUpdatedAgo();
   }
 
   /** Clean view: only notes that change how the numbers should be read. */
@@ -477,7 +508,17 @@
     return box;
   }
 
-  /* ---------- Flag cards ---------- */
+  /* ---------- Flag cards ----------
+   * Grouped by how soon someone should act (Dec 15, 2026), using the same
+   * severity as the chips in the list: "Act now" (red, larger cards),
+   * "Overdue" (amber) and "Check in" (gray). Within a group the biggest
+   * count comes first. */
+  const FLAG_GROUPS = [
+    { sev: "high", label: "Act now",  state: "Act now" },
+    { sev: "med",  label: "Overdue",  state: "Overdue" },
+    { sev: "low",  label: "Check in", state: "Check in" }
+  ];
+
   function renderFlagCards(view) {
     // Clean view: only cards with something to act on (Dec 11, 2026).
     const shown = cfg.indicators.filter(ind => WALKTHROUGH ||
@@ -486,13 +527,15 @@
       $("flag-cards").replaceChildren(el("p", { className: "all-clear" }, "✓ Nothing flagged right now."));
       return;
     }
-    const cards = shown.map(ind => {
+    const sevOf = ind => (FLAG_LOOK[ind.id] || { sev: "med" }).sev;
+    const card = (ind, group) => {
       const available = view.available[ind.id];
       const n = view.totals[ind.id];
-      const cls = ["flag-card", !available ? "no-data" : n ? "has-hits" : "no-hits",
+      const cls = ["flag-card", `sev-${group.sev}`, !available ? "no-data" : n ? "has-hits" : "no-hits",
         state.selectedFlag === ind.id ? "selected" : ""].join(" ");
-      const stateText = !available ? "Needs data" : n ? "⚠ Needs attention" : "✓ All clear";
-      return el("button", {
+      // The group heading already says Act now / Overdue / Check in.
+      const stateText = !available ? "Needs data" : n ? (group.sev === "high" ? "⚠ Act now" : "") : "✓ All clear";
+      const btn = el("button", {
         type: "button", className: cls, disabled: !available,
         title: available ? "Show these work orders" : missingFor(ind),
         onclick: () => {
@@ -507,8 +550,18 @@
         el("div", { className: "flag-title" }, indTitle(ind)),
         el("div", { className: "flag-rule proto" }, available ? indRule(ind) : missingFor(ind)),
         el("div", { className: "proto" }, el("span", { className: `chip src-${ind.source}` }, ind.source)));
-    });
-    $("flag-cards").replaceChildren(...cards);
+      btn.setAttribute("aria-pressed", String(state.selectedFlag === ind.id));
+      return btn;
+    };
+    const groups = FLAG_GROUPS.map(g => {
+      const inds = shown.filter(ind => sevOf(ind) === g.sev)
+        .sort((a, b) => (view.totals[b.id] || 0) - (view.totals[a.id] || 0));
+      if (!inds.length) return null;
+      return el("div", { className: `flag-group flag-group-${g.sev}` },
+        el("h3", { className: "flag-group-label" }, g.label),
+        el("div", { className: "flag-grid" }, inds.map(ind => card(ind, g))));
+    }).filter(Boolean);
+    $("flag-cards").replaceChildren(...groups);
   }
 
   /** Explain which columns an unavailable indicator is waiting for. */
@@ -542,13 +595,28 @@
   }
 
   /* ---------- Work order list ---------- */
+  /** Status as a small colored pill (Dec 15, 2026). */
+  function statusPill(status) {
+    if (!status) return el("span", { className: "sub" }, "—");
+    const key = String(status).toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+    return el("span", { className: `status-pill status-${key}` }, status);
+  }
+
   const PRIORITY_RANK = { Urgent: 0, Normal: 1, Low: 2, Unknown: 3 }; // sort only
 
   /** Which rows the list shows given the current filters, sorted worst-first. */
   function listRows(view) {
     let rows = view.workOrders;
     if (state.selectedFlag) rows = rows.filter(wo => wo.flags.some(f => f.id === state.selectedFlag));
-    else if (!state.showAll) rows = rows.filter(wo => wo.flags.length);
+    else if (!state.showAll && !state.query) rows = rows.filter(wo => wo.flags.length);
+    if (state.query) {
+      const words = state.query.toLowerCase().split(/\s+/).filter(Boolean);
+      rows = rows.filter(wo => {
+        const hay = [wo.woNumber, wo.property, wo.unit, wo.job, wo.vendor, wo.status, wo.pm]
+          .map(v => String(v || "")).join(" ").toLowerCase();
+        return words.every(w => hay.includes(w));
+      });
+    }
     return rows.slice().sort((a, b) =>
       b.flags.length - a.flags.length ||
       PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
@@ -565,27 +633,35 @@
         `Showing: ${indTitle(indicatorById[state.selectedFlag])}`,
         el("button", { type: "button", title: "Clear filter", onclick: () => { state.selectedFlag = ""; renderFlagCards(view); renderList(view); } }, "×")));
     }
-    $("showall-input").disabled = !!state.selectedFlag;
+    $("showall-input").disabled = !!state.selectedFlag || !!state.query;
 
     const rows = listRows(view);
+    // One line per work order (Dec 15, 2026): the PM column is left out when
+    // one PM is selected; "via (U) tag" moved into the Priority tooltip.
+    const showPm = !state.pm;
+    const cols = ["WO #", "Property / unit", "Job", "Priority", "Status", "Vendor", showPm ? "PM" : null, "Scheduled", "Age", "Flags"]
+      .filter(Boolean);
+    const otherLabel = cfg.pmGroups && cfg.pmGroups.otherLabel;
     const head = el("thead", {}, el("tr", {},
-      ["WO #", "Property / unit", "Job", "Priority", "Status", "Vendor", "PM", "Created", "Scheduled", "Age", "Flags"]
-        .map(h => el("th", { className: h === "Age" ? "num" : "" }, h))));
+      cols.map(h => el("th", { className: h === "Age" ? "num" : "", scope: "col" }, h))));
 
+    const emptyText = state.query ? `No work orders match "${state.query}".` : "Nothing to show. 🎉";
     const body = el("tbody", {}, rows.length ? rows.map(wo => el("tr", {},
-      el("td", {}, wo.woNumber),
-      el("td", {}, wo.property || "—", wo.unit ? el("div", { className: "sub" }, `Unit ${wo.unit}`) : null),
-      el("td", { className: "job-cell" }, clampText(wo.job)),
-      el("td", { className: `prio prio-${wo.priority}` }, wo.priority,
-        wo.priority === "Urgent" ? el("div", { className: "sub urgent-src" }, `via ${wo.urgentBy.join(" + ")}`) : null),
-      el("td", {}, wo.status),
-      el("td", {}, wo.vendor || el("span", { className: "sub" }, "none")),
-      el("td", {}, wo.pm),
-      el("td", {}, D.display(wo.createdAt)),
-      el("td", {}, wo.scheduledStart ? D.display(wo.scheduledStart) : el("span", { className: "sub" }, "—")),
-      el("td", { className: "num" }, wo.isOpen ? wo.ageText : el("span", { className: "sub" }, "closed")),
+      el("td", { className: "nowrap" }, wo.woNumber),
+      el("td", { className: "prop-cell" }, wo.property || "—", wo.unit ? el("span", { className: "sub nowrap" }, ` · Unit ${wo.unit}`) : null),
+      el("td", { className: "job-cell" }, el("div", { className: "job-inline" }, clampText(wo.job))),
+      el("td", {
+        className: `prio prio-${wo.priority}`,
+        title: wo.priority === "Urgent" ? `Urgent because of ${wo.urgentBy.join(" + ")}` : ""
+      }, wo.priority),
+      el("td", {}, statusPill(wo.status)),
+      el("td", { className: "vendor-cell", title: wo.vendor || "" }, wo.vendor || el("span", { className: "sub" }, "none")),
+      showPm ? el("td", { className: "nowrap" }, wo.pm === otherLabel ? el("span", { className: "sub", title: otherLabel }, "—") : wo.pm) : null,
+      el("td", { className: "nowrap" }, wo.scheduledStart ? D.display(wo.scheduledStart) : el("span", { className: "sub" }, "—")),
+      // Created date lives in the Age tooltip (and the CSV download) to keep rows on one line.
+      el("td", { className: "num nowrap", title: `Created ${D.display(wo.createdAt)}` }, wo.isOpen ? wo.ageText : el("span", { className: "sub" }, "closed")),
       el("td", { className: "flags-cell" }, flagChips(wo.flags))
-    )) : [el("tr", {}, el("td", { colSpan: 11, className: "sub" }, "Nothing to show. 🎉"))]);
+    )) : [el("tr", {}, el("td", { colSpan: cols.length, className: "sub" }, emptyText))]);
 
     $("wo-table").replaceChildren(head, body);
     // Only offer "Show more" where the clamped text is actually cut off.
@@ -596,7 +672,8 @@
         if (btn && box.scrollHeight <= box.clientHeight + 1) btn.hidden = true;
       });
     });
-    $("list-h").textContent = state.selectedFlag || !state.showAll
+    $("list-h").textContent = state.query ? `Search results (${rows.length})`
+      : state.selectedFlag || !state.showAll
       ? `Work orders needing attention (${rows.length})`
       : `All work orders in scope (${rows.length})`;
   }

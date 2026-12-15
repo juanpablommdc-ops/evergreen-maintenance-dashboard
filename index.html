@@ -18,8 +18,8 @@
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex, nofollow">
   <title>Maintenance Dashboard · Evergreen Property Management</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261214a">
-  <script src="js/theme.js?v=20261214a"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261215a">
+  <script src="js/theme.js?v=20261215a"></script>
 </head>
 <body>
 
@@ -52,6 +52,7 @@
   <section class="toolbar" aria-label="Data and filters">
     <div class="toolbar-group">
       <button id="live-btn" class="btn btn-primary" type="button">Refresh live data</button>
+      <span id="updated-ago" class="updated-ago" aria-live="polite"></span>
       <label class="btn proto" for="file-input">Upload Work Order CSV</label>
       <input id="file-input" type="file" accept=".csv,text/csv" hidden>
       <button id="sample-btn" class="btn proto" type="button">Load sample data</button>
@@ -81,11 +82,11 @@
     </div>
   </section>
 
-  <p class="privacy-note">
+  <aside class="privacy-note" aria-label="Privacy">
     <span aria-hidden="true">🔒</span>
     Live from AppFolio, without resident contact details. Nothing is saved; closing the tab clears it.
     <span id="source-label" class="muted"></span>
-  </p>
+  </aside>
 
   <main id="main">
     <!-- Shown until a CSV is loaded -->
@@ -120,7 +121,7 @@
           <span class="chip src-Doc">Doc</span> from Evergreen's documents
           <span class="chip src-Proposal">Proposal</span> suggestion, to confirm
         </div>
-        <div id="flag-cards" class="flag-grid"></div>
+        <div id="flag-cards" class="flag-groups"></div>
       </section>
 
       <section aria-labelledby="pm-h">
@@ -132,12 +133,16 @@
         <div class="list-head">
           <h2 id="list-h">Work orders needing attention</h2>
           <div class="list-controls">
+            <label class="search-box">
+              <span class="visually-hidden">Search work orders</span>
+              <input id="search-input" type="search" placeholder="Search WO #, address, job or vendor" autocomplete="off">
+            </label>
             <span id="active-filter"></span>
             <label class="check"><input id="showall-input" type="checkbox"><span>Show all work orders in scope</span></label>
             <button id="download-btn" class="btn" type="button">Download this list (CSV)</button>
           </div>
         </div>
-        <div class="table-wrap"><table id="wo-table" class="data-table"></table></div>
+        <div class="table-wrap table-scroll"><table id="wo-table" class="data-table"></table></div>
       </section>
 
       <details class="card proto" id="columns-panel">
@@ -153,11 +158,11 @@
   </footer>
 
   <!-- Plain scripts, loaded in order. No build step, no external code. -->
-  <script src="js/config.js?v=20261214a"></script>
-  <script src="js/csv.js?v=20261214a"></script>
-  <script src="js/dates.js?v=20261214a"></script>
-  <script src="js/indicators.js?v=20261214a"></script>
-  <script src="sample-data/sample-data.js?v=20261214a"></script>
-  <script src="js/app.js?v=20261214a"></script>
+  <script src="js/config.js?v=20261215a"></script>
+  <script src="js/csv.js?v=20261215a"></script>
+  <script src="js/dates.js?v=20261215a"></script>
+  <script src="js/indicators.js?v=20261215a"></script>
+  <script src="sample-data/sample-data.js?v=20261215a"></script>
+  <script src="js/app.js?v=20261215a"></script>
 </body>
 </html>

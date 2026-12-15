@@ -231,7 +231,7 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
 .ok { color: var(--good); }
 .missing { color: var(--crit); }
 
-.site-footer { padding: 16px 28px 30px; font-size: 12px; color: var(--text-3); }
+.site-footer { padding: 16px 28px 30px; font-size: 12px; color: var(--text-2); }
 
 /* ---------- Print (for one-on-ones) ---------- */
 @media print {
@@ -251,7 +251,7 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
 }
 
 /* Keep short identifiers and dates on one line in the work order list. */
-#wo-table td:nth-child(1), #wo-table td:nth-child(10) { white-space: nowrap; }
+/* (nowrap cells are marked with class "nowrap" in js/app.js since Dec 15) */
 
 /* Long Job Descriptions: 2 lines, expandable (Dec 7). */
 #wo-table td.job-cell { min-width: 220px; max-width: 32vw; }
@@ -349,3 +349,111 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
 @media print {
   .theme-btn { display: none !important; }
 }
+
+/* ---------- Dec 15, 2026: audit quick fixes ---------- */
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.updated-ago { font-size: 12px; color: var(--text-2); align-self: center; }
+
+/* Flag cards grouped by urgency: Act now (red), Overdue (amber), Check in (gray). */
+.flag-groups { display: flex; flex-direction: column; gap: 14px; }
+.flag-group-label {
+  margin: 0 0 6px; font-family: var(--font); font-size: 12px; font-weight: 600;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--text-2);
+}
+.flag-group-high .flag-group-label { color: var(--crit); }
+.flag-group-high .flag-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.flag-group-high .flag-card { padding: 14px 16px; }
+.flag-group-high .flag-count { font-size: 34px; }
+.flag-group-high .flag-title { font-size: 15px; }
+.flag-card.sev-med.has-hits { border-left-color: var(--warn); }
+.flag-card.sev-med.has-hits .flag-count { color: var(--warn); }
+.flag-card.sev-low.has-hits { border-left-color: var(--text-3); }
+.flag-card.sev-low.has-hits .flag-count { color: var(--text-2); }
+.flag-state { color: var(--text-2); }
+.flag-card.sev-high.has-hits .flag-state { color: var(--crit); font-weight: 600; }
+
+/* Work order list: one line per order where the screen allows. */
+.data-table td.nowrap { white-space: nowrap; }
+#wo-table td.prop-cell { min-width: 170px; }
+#wo-table td.vendor-cell { min-width: 120px; }
+#wo-table td.job-cell { min-width: 260px; }
+#wo-table td.prio[title]:not([title=""]) { cursor: help; }
+
+/* Column headers stay visible: the list scrolls inside its own box. */
+.table-scroll { max-height: 78vh; overflow: auto; }
+.table-scroll .data-table th { z-index: 1; }
+
+/* Status pills */
+.status-pill {
+  display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  line-height: 1.6; white-space: nowrap; border: 1px solid var(--line); background: var(--page); color: var(--text-2);
+}
+.status-new                { background: #eaf2fd; border-color: #c4d9f5; color: #1d4f91; }
+.status-assigned           { background: #f1edfb; border-color: #d8ccf2; color: #4b3a7a; }
+.status-scheduled          { background: var(--good-soft); border-color: #bfe0c8; color: #1a5f2c; }
+.status-waiting            { background: var(--warn-soft); border-color: #f0d49a; color: #6e4a00; }
+.status-estimate-requested,
+.status-estimated          { background: #fdf0e6; border-color: #f4cfae; color: #8a4510; }
+.status-work-done          { background: #e8f6fb; border-color: #b9e3f1; color: #145a72; }
+
+/* Search */
+.search-box input {
+  font: inherit; font-size: 14px; color: var(--text); padding: 6px 10px; min-width: 260px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+}
+.search-box input:focus-visible { outline: 2px solid var(--brand-accent-2); outline-offset: 1px; }
+
+/* Phones: shorter header and toolbar. */
+@media (max-width: 640px) {
+  .site-header { padding: 10px 14px; }
+  .brand-name { display: none; }
+  .site-header { gap: 10px; }
+  .brand { min-width: 0; gap: 10px; }
+  .site-header h1 { font-size: 17px; line-height: 1.2; }
+  .logo-img { height: 38px; }
+  .theme-btn { font-size: 12px; padding: 4px 10px; white-space: nowrap; }
+  .toolbar { padding: 10px 14px; gap: 10px; }
+  .search-box, .search-box input { width: 100%; min-width: 0; }
+  .list-controls { width: 100%; }
+}
+
+@media screen {
+  :root[data-theme="dark"] .status-new       { background: #172a42; border-color: #2c4a70; color: #b5d3f7; }
+  :root[data-theme="dark"] .status-assigned  { background: #251f38; border-color: #4a3f70; color: #d3c8f0; }
+  :root[data-theme="dark"] .status-scheduled { border-color: #2f5a3c; color: #a9e2bb; }
+  :root[data-theme="dark"] .status-waiting   { border-color: #6b531c; color: #f7d28a; }
+  :root[data-theme="dark"] .status-estimate-requested,
+  :root[data-theme="dark"] .status-estimated { background: #33220f; border-color: #6e4a22; color: #f4c99e; }
+  :root[data-theme="dark"] .status-work-done { background: #122f38; border-color: #2a5866; color: #a6deef; }
+}
+
+@media print {
+  .table-scroll { max-height: none; overflow: visible; }
+  .search-box, .updated-ago { display: none !important; }
+}
+
+/* One-line rows: job description on one line with "Show more" beside it,
+   flag chips side by side, long vendor names cut with "…" (full name on hover). */
+#wo-table .job-inline { display: flex; align-items: baseline; gap: 8px; }
+#wo-table .job-inline > .clamp { flex: 1; min-width: 0; -webkit-line-clamp: 1; line-clamp: 1; }
+#wo-table .job-inline > .clamp.open { -webkit-line-clamp: unset; line-clamp: unset; }
+#wo-table .job-inline > .clamp-toggle { flex: none; margin-top: 0; }
+#wo-table td.job-cell { max-width: 24vw; min-width: 170px; }
+#wo-table td.flags-cell { min-width: 290px; }
+#wo-table th, #wo-table td { padding-left: 8px; padding-right: 8px; }
+#wo-table td.vendor-cell { white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Wide screens: the three flag groups sit side by side, most urgent on the left. */
+@media (min-width: 1100px) {
+  .flag-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .flag-groups .flag-grid { grid-template-columns: 1fr !important; }
+}
+@media print {
+  #wo-table td.job-cell { max-width: none; }
+  #wo-table .job-inline { display: block; }
+  #wo-table td.vendor-cell { white-space: normal; max-width: none; }
+}
+.sub.nowrap { white-space: nowrap; }
