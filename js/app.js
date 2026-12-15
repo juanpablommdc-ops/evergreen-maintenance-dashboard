@@ -110,11 +110,7 @@
     estimateWaiting:      { label: "Owner approval",       sev: "low" }
   };
   const SEV_ORDER = { high: 0, med: 1, low: 2 };
-  /* How many flag chips a row shows before "+N": as many as fit on one line
-   * of the Flags column (2 on wide screens, 1 on laptops), 3 on phone cards. */
-  const WIDE_MQ = window.matchMedia("(min-width: 1440px)");
-  const PHONE_MQ = window.matchMedia("(max-width: 640px)");
-  const maxChips = () => PHONE_MQ.matches ? 3 : WIDE_MQ.matches ? 2 : 1;
+  const MAX_CHIPS = 3; // two rows of chips; "+N" holds the rest (rare)
 
   function flagChips(flags) {
     if (!flags.length) return el("span", { className: "sub" }, "—");
@@ -131,8 +127,8 @@
       title: `${indTitle(indicatorById[f.id])}: ${f.detail}\n${indRule(indicatorById[f.id])}`
     }, el("span", { className: "dot" }), look.label);
 
-    const wrap = el("div", { className: "chips" }, shown.slice(0, maxChips()).map(chip));
-    const extra = shown.slice(maxChips());
+    const wrap = el("div", { className: "chips" }, shown.slice(0, MAX_CHIPS).map(chip));
+    const extra = shown.slice(MAX_CHIPS);
     if (extra.length) {
       // Extra chips are in the page but hidden (print shows them all).
       const hidden = extra.map(x => { const c = chip(x); c.classList.add("extra"); return c; });
@@ -514,10 +510,8 @@
       el("div", { className: "tile-value" }, `${fmt1(avg)} `, el("span", { className: "tile-unit" }, "days avg")),
       el("div", { className: "tile-sub" },
         el("span", { className: `band band-${band.cls}` }, band.text),
-        ` · last ${s.current.days} days (${s.current.n})`),
-      el("div", { className: "tile-sub" },
-        r.n ? `6-month avg ${fmt1(r.avg)} days${trend}` : "No 6-month history"),
-      el("div", { className: "tile-sub" }, `PMOP median ${s.pmopMedianDays} days · top 25% ${s.pmopTopQuartileDays} days`));
+        ` · PMOP median ${s.pmopMedianDays} days`));
+    box.title += r.n ? `\n6-month avg ${fmt1(r.avg)} days${trend}.` : "";
     return box;
   }
 
@@ -547,7 +541,7 @@
       const cls = ["flag-card", `sev-${group.sev}`, !available ? "no-data" : n ? "has-hits" : "no-hits",
         state.selectedFlag === ind.id ? "selected" : ""].join(" ");
       // The group heading already says Act now / Overdue / Check in.
-      const stateText = !available ? "Needs data" : n ? (group.sev === "high" ? "⚠ Act now" : "") : "✓ All clear";
+      const stateText = !available ? "Needs data" : n ? "" : "✓ All clear";
       const btn = el("button", {
         type: "button", className: cls, disabled: !available,
         title: available ? "Show these work orders" : missingFor(ind),
@@ -570,11 +564,18 @@
       const inds = shown.filter(ind => sevOf(ind) === g.sev)
         .sort((a, b) => (view.totals[b.id] || 0) - (view.totals[a.id] || 0));
       if (!inds.length) return null;
-      return el("div", { className: `flag-group flag-group-${g.sev}` },
+      const grp = el("div", { className: `flag-group flag-group-${g.sev}` },
         el("h3", { className: "flag-group-label" }, g.label),
         el("div", { className: "flag-grid" }, inds.map(ind => card(ind, g))));
+      grp.dataset.count = inds.length;
+      return grp;
     }).filter(Boolean);
-    $("flag-cards").replaceChildren(...groups);
+    // Wide screens: all cards in one row, each group as wide as its card count.
+    // (CSSOM style changes are allowed by the page's style-src CSP.)
+    const box = $("flag-cards");
+    box.style.setProperty("--flag-cols", groups.map(g => `${g.dataset.count}fr`).join(" "));
+    groups.forEach(g => g.querySelector(".flag-grid").style.setProperty("--n", g.dataset.count));
+    box.replaceChildren(...groups);
   }
 
   /** Explain which columns an unavailable indicator is waiting for. */
@@ -749,12 +750,6 @@
       ? `Work orders needing attention (${rows.length})`
       : `All work orders in scope (${rows.length})`;
   }
-
-  // Rows are cached; rebuild them when the screen crosses a chip-count breakpoint.
-  [WIDE_MQ, PHONE_MQ].forEach(mq => mq.addEventListener("change", () => {
-    if (!lastView) return;
-    rowCache.view = null; renderList(lastView);
-  }));
 
   // Print / PDF shows the whole list, not only the rows drawn so far.
   window.addEventListener("beforeprint", () => {
