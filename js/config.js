@@ -206,6 +206,10 @@
       { key: "workDoneOn",      required: false, standard: true,  headers: ["Work Done On", "Work Completed On"] },
       { key: "completedOn",     required: false, standard: true,  headers: ["Completed On", "Completed Date"] },
       { key: "canceledOn",      required: false, standard: true,  headers: ["Canceled On", "Cancelled On"] },
+      // AppFolio IDs (live data only; Dec 15, 2026): used to link a work
+      // order to its page in AppFolio. Not shown anywhere.
+      { key: "serviceRequestId", required: false, standard: true, headers: ["Service Request Id", "Service Request ID"] },
+      { key: "workOrderId",     required: false, standard: true,  headers: ["Work Order Id", "Work Order ID"] },
       // Added by the live-data relay from AppFolio's Property Directory
       // report (Dec 11, 2026). Not in the Work Order CSV export.
       { key: "portfolio",       required: false, standard: true,  headers: ["Portfolio", "Property Portfolio"] },

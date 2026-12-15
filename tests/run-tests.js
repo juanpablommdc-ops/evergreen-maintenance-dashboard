@@ -233,11 +233,22 @@ console.log("Live API rows");
 test("snake_case API fields map to the same columns as the CSV headers", () => {
   const apiFields = ["work_order_number", "property_name", "unit_name", "priority", "work_order_type",
     "job_description", "status", "vendor", "assigned_user", "created_at", "scheduled_start",
-    "estimated_on", "work_completed_on", "completed_on", "canceled_on", "portfolio"];
+    "estimated_on", "work_completed_on", "completed_on", "canceled_on", "portfolio",
+    "service_request_id", "work_order_id"];
   const { map, report } = IND.mapColumns(apiFields);
   plain(report).filter(c => c.standard).forEach(c => assert.ok(c.foundAs, "unmapped: " + c.key));
   assert.strictEqual(map.woNumber, "work_order_number");
   assert.strictEqual(map.createdAt, "created_at");
+  assert.strictEqual(map.workOrderId, "work_order_id");
+  assert.strictEqual(map.serviceRequestId, "service_request_id");
+});
+test("AppFolio IDs are carried onto each work order (for links)", () => {
+  const headers = ["work_order_number", "priority", "status", "created_at", "service_request_id", "work_order_id"];
+  const { map } = IND.mapColumns(headers);
+  const { workOrders } = IND.normalize([{ work_order_number: "19119-2", priority: "Normal", status: "New",
+    created_at: "2026-12-15", service_request_id: "19199", work_order_id: "20843" }], map, []);
+  assert.strictEqual(workOrders[0].serviceRequestId, "19199");
+  assert.strictEqual(workOrders[0].workOrderId, "20843");
 });
 test("API-shaped rows (ISO dates, zoned timestamps) evaluate like CSV rows", () => {
   const headers = ["work_order_number", "priority", "status", "created_at", "scheduled_start", "job_description", "vendor"];

@@ -47,7 +47,8 @@
     selectedFlag: "",  // indicator id the list is filtered to ("" = any flag)
     showAll: false,    // show every work order, not just flagged ones
     query: "",         // work order search text
-    fetchedAt: 0       // when live data was last loaded (ms), for "Updated X min ago"
+    fetchedAt: 0,      // when live data was last loaded (ms), for "Updated X min ago"
+    appfolioBase: ""   // e.g. https://egprop.appfolio.com (live data only), for work order links
   };
 
   /** Tiny DOM helper: el("td", {className: "num"}, "text or node", ...) */
@@ -210,7 +211,7 @@
     if (!file) return;
     // FileReader reads the file locally; nothing leaves the machine.
     const reader = new FileReader();
-    state.fetchedAt = 0;
+    state.fetchedAt = 0; state.appfolioBase = "";
     reader.onload = () => loadCsvText(String(reader.result), { fileName: file.name, isSample: false });
     reader.onerror = () => alert("Sorry, that file couldn't be read.");
     reader.readAsText(file);
@@ -246,6 +247,7 @@
       const notices = [];
       if (data.truncated) notices.push("AppFolio returned more rows than the page limit, so the oldest work orders may be missing.");
       state.fetchedAt = when.getTime();
+      state.appfolioBase = /^https:\/\/[a-z0-9-]+\.appfolio\.com$/.test(data.appfolioBase || "") ? data.appfolioBase : "";
       if (data.portfolioError) notices.push(`Portfolio data couldn't be loaded (${data.portfolioError}), so work orders are grouped by Assigned User instead.`);
       loadRecords(headers, rows, {
         fileName: `Live from AppFolio · ${D.display({ ms: when.getTime(), hasTime: true })} Pacific`,
@@ -266,7 +268,7 @@
   if (/^https?:$/.test(location.protocol)) loadLive({ quiet: true });
 
   $("sample-btn").addEventListener("click", () => {
-    state.fetchedAt = 0;
+    state.fetchedAt = 0; state.appfolioBase = "";
     const s = window.EPM_SAMPLE;
     loadCsvText(s.csv, {
       fileName: "sample-work-orders.csv (synthetic)",
@@ -623,6 +625,44 @@
       (b.ageDays || 0) - (a.ageDays || 0));
   }
 
+  const rowCache = { view: null, showPm: null, base: null, rows: new Map() };
+
+  function arrowIcon() {
+    const span = el("span", { className: "ext" }, " ↗");
+    span.setAttribute("aria-hidden", "true");
+    return span;
+  }
+
+  /** One work order row. Cells carry data-label for the phone card layout. */
+  function buildRow(wo, showPm) {
+    const otherLabel = cfg.pmGroups && cfg.pmGroups.otherLabel;
+    const td = (label, props, ...kids) => {
+      const c = el("td", props, ...kids); c.dataset.label = label; return c;
+    };
+    const link = state.appfolioBase && wo.serviceRequestId && wo.workOrderId
+      ? el("a", {
+          className: "wo-link", target: "_blank", rel: "noopener noreferrer",
+          href: `${state.appfolioBase}/maintenance/service_requests/${encodeURIComponent(wo.serviceRequestId)}/work_orders/${encodeURIComponent(wo.workOrderId)}`,
+          title: "Open in AppFolio (new tab)"
+        }, wo.woNumber, arrowIcon())
+      : wo.woNumber;
+    return el("tr", {},
+      td("WO #", { className: "nowrap wo-cell" }, link),
+      td("Property", { className: "prop-cell" }, wo.property || "—", wo.unit ? el("span", { className: "sub nowrap" }, ` · Unit ${wo.unit}`) : null),
+      td("Job", { className: "job-cell" }, el("div", { className: "job-inline" }, clampText(wo.job))),
+      td("Priority", {
+        className: `prio prio-${wo.priority}`,
+        title: wo.priority === "Urgent" ? `Urgent because of ${wo.urgentBy.join(" + ")}` : ""
+      }, wo.priority),
+      td("Status", {}, statusPill(wo.status)),
+      td("Vendor", { className: "vendor-cell", title: wo.vendor || "" }, wo.vendor || el("span", { className: "sub" }, "none")),
+      showPm ? td("PM", { className: "nowrap pm-cell" }, wo.pm === otherLabel ? el("span", { className: "sub", title: otherLabel }, "—") : wo.pm) : null,
+      td("Scheduled", { className: "nowrap" }, wo.scheduledStart ? D.display(wo.scheduledStart) : el("span", { className: "sub" }, "—")),
+      // Created date lives in the Age tooltip (and the CSV download) to keep rows on one line.
+      td("Age", { className: "num nowrap", title: `Created ${D.display(wo.createdAt)}` }, wo.isOpen ? wo.ageText : el("span", { className: "sub" }, "closed")),
+      td("Flags", { className: "flags-cell" }, flagChips(wo.flags)));
+  }
+
   function renderList(view) {
     if (!view) return;
     // Filter pill
@@ -641,36 +681,33 @@
     const showPm = !state.pm;
     const cols = ["WO #", "Property / unit", "Job", "Priority", "Status", "Vendor", showPm ? "PM" : null, "Scheduled", "Age", "Flags"]
       .filter(Boolean);
-    const otherLabel = cfg.pmGroups && cfg.pmGroups.otherLabel;
     const head = el("thead", {}, el("tr", {},
       cols.map(h => el("th", { className: h === "Age" ? "num" : "", scope: "col" }, h))));
 
+    // Rows are built once per data view and reused (search used to rebuild
+    // and re-measure every row on each keystroke, which made typing stutter).
+    const cacheKey = view;
+    if (rowCache.view !== cacheKey || rowCache.showPm !== showPm || rowCache.base !== state.appfolioBase) {
+      rowCache.view = cacheKey; rowCache.showPm = showPm; rowCache.base = state.appfolioBase;
+      rowCache.rows = new Map();
+    }
+    const fresh = [];
+    const trs = rows.map(wo => {
+      let tr = rowCache.rows.get(wo);
+      if (!tr) { tr = buildRow(wo, showPm); rowCache.rows.set(wo, tr); fresh.push(tr); }
+      return tr;
+    });
+
     const emptyText = state.query ? `No work orders match "${state.query}".` : "Nothing to show. 🎉";
-    const body = el("tbody", {}, rows.length ? rows.map(wo => el("tr", {},
-      el("td", { className: "nowrap" }, wo.woNumber),
-      el("td", { className: "prop-cell" }, wo.property || "—", wo.unit ? el("span", { className: "sub nowrap" }, ` · Unit ${wo.unit}`) : null),
-      el("td", { className: "job-cell" }, el("div", { className: "job-inline" }, clampText(wo.job))),
-      el("td", {
-        className: `prio prio-${wo.priority}`,
-        title: wo.priority === "Urgent" ? `Urgent because of ${wo.urgentBy.join(" + ")}` : ""
-      }, wo.priority),
-      el("td", {}, statusPill(wo.status)),
-      el("td", { className: "vendor-cell", title: wo.vendor || "" }, wo.vendor || el("span", { className: "sub" }, "none")),
-      showPm ? el("td", { className: "nowrap" }, wo.pm === otherLabel ? el("span", { className: "sub", title: otherLabel }, "—") : wo.pm) : null,
-      el("td", { className: "nowrap" }, wo.scheduledStart ? D.display(wo.scheduledStart) : el("span", { className: "sub" }, "—")),
-      // Created date lives in the Age tooltip (and the CSV download) to keep rows on one line.
-      el("td", { className: "num nowrap", title: `Created ${D.display(wo.createdAt)}` }, wo.isOpen ? wo.ageText : el("span", { className: "sub" }, "closed")),
-      el("td", { className: "flags-cell" }, flagChips(wo.flags))
-    )) : [el("tr", {}, el("td", { colSpan: cols.length, className: "sub" }, emptyText))]);
+    const body = el("tbody", {}, trs.length ? trs : [el("tr", {}, el("td", { colSpan: cols.length, className: "sub" }, emptyText))]);
 
     $("wo-table").replaceChildren(head, body);
     // Only offer "Show more" where the clamped text is actually cut off.
-    // Measured after the table is in the page, since line breaks depend on width.
-    requestAnimationFrame(() => {
-      document.querySelectorAll("#wo-table .clamp").forEach(box => {
-        const btn = box.nextElementSibling;
-        if (btn && box.scrollHeight <= box.clientHeight + 1) btn.hidden = true;
-      });
+    // Measured once per new row, all reads before any writes (no layout thrash).
+    if (fresh.length) requestAnimationFrame(() => {
+      const boxes = fresh.map(tr => tr.querySelector(".clamp")).filter(Boolean);
+      const fits = boxes.map(box => box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1);
+      boxes.forEach((box, i) => { const btn = box.nextElementSibling; if (btn && fits[i]) btn.hidden = true; });
     });
     $("list-h").textContent = state.query ? `Search results (${rows.length})`
       : state.selectedFlag || !state.showAll

@@ -457,3 +457,60 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
   #wo-table td.vendor-cell { white-space: normal; max-width: none; }
 }
 .sub.nowrap { white-space: nowrap; }
+
+/* ---------- Dec 15, 2026: AppFolio links + phone layout ---------- */
+.wo-link { color: var(--brand-primary); font-weight: 600; text-decoration: none; }
+.wo-link:hover { text-decoration: underline; }
+.wo-link .ext { font-size: 11px; opacity: .7; }
+.wo-link:focus-visible { outline: 2px solid var(--brand-accent-2); outline-offset: 2px; border-radius: 2px; }
+
+/* Phones: each work order becomes a card; the PM table keeps the key columns. */
+@media screen and (max-width: 640px) {
+  .table-scroll { max-height: none; overflow: visible; border: none; background: none; }
+  #wo-table, #wo-table tbody { display: block; }
+  #wo-table thead { display: none; }
+  #wo-table tr {
+    display: grid; grid-template-columns: 1fr auto; gap: 4px 10px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 12px 14px; margin-bottom: 10px;
+  }
+  #wo-table td { display: block; padding: 0; border: none; max-width: none !important; min-width: 0 !important; }
+  #wo-table td.wo-cell { font-size: 15px; }
+  #wo-table td[data-label="Status"] { justify-self: end; }
+  #wo-table td.prop-cell,
+  #wo-table td.job-cell,
+  #wo-table td.flags-cell { grid-column: 1 / -1; }
+  #wo-table td.job-cell .job-inline { display: block; }
+  #wo-table td.job-cell .clamp { -webkit-line-clamp: 2; line-clamp: 2; color: var(--text-2); }
+  #wo-table td.job-cell .clamp.open { -webkit-line-clamp: unset; line-clamp: unset; }
+  #wo-table td[data-label="Priority"],
+  #wo-table td[data-label="Vendor"],
+  #wo-table td[data-label="PM"],
+  #wo-table td[data-label="Scheduled"],
+  #wo-table td[data-label="Age"] { font-size: 12px; color: var(--text-2); text-align: left; white-space: normal; }
+  #wo-table td[data-label="Vendor"]::before,
+  #wo-table td[data-label="PM"]::before,
+  #wo-table td[data-label="Scheduled"]::before,
+  #wo-table td[data-label="Age"]::before { content: attr(data-label) ": "; color: var(--text-3); }
+  #wo-table td.prio { font-size: 12px; }
+  #wo-table td.prio-Urgent { color: var(--crit); }
+  #wo-table td.flags-cell { margin-top: 4px; }
+  #wo-table tr:hover td { background: none; }
+  #wo-table td[colspan] { grid-column: 1 / -1; }
+
+  /* PM table: name, open and urgent only (status columns scroll off). */
+  #pm-table th:nth-child(n+4), #pm-table td:nth-child(n+4) { display: none; }
+  #pm-table td .linkish { text-align: left; }
+  .list-head { flex-direction: column; align-items: stretch; }
+  .list-controls { gap: 8px; }
+  .flag-grid { grid-template-columns: 1fr 1fr !important; }
+  .flag-group-high .flag-count { font-size: 28px; }
+  .flag-card { padding: 10px 12px; }
+  .flag-title { font-size: 13px; }
+  .tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tile { padding: 10px 12px; }
+  .tile-value { font-size: 24px; }
+  .tile:first-child, .tile-pmop { grid-column: 1 / -1; }
+  #print-btn { display: none; }
+  .toolbar .field select { min-width: 0; }
+}
