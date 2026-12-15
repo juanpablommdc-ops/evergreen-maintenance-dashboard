@@ -110,7 +110,11 @@
     estimateWaiting:      { label: "Owner approval",       sev: "low" }
   };
   const SEV_ORDER = { high: 0, med: 1, low: 2 };
-  const MAX_CHIPS = 3;
+  /* How many flag chips a row shows before "+N": as many as fit on one line
+   * of the Flags column (2 on wide screens, 1 on laptops), 3 on phone cards. */
+  const WIDE_MQ = window.matchMedia("(min-width: 1440px)");
+  const PHONE_MQ = window.matchMedia("(max-width: 640px)");
+  const maxChips = () => PHONE_MQ.matches ? 3 : WIDE_MQ.matches ? 2 : 1;
 
   function flagChips(flags) {
     if (!flags.length) return el("span", { className: "sub" }, "—");
@@ -127,8 +131,8 @@
       title: `${indTitle(indicatorById[f.id])}: ${f.detail}\n${indRule(indicatorById[f.id])}`
     }, el("span", { className: "dot" }), look.label);
 
-    const wrap = el("div", { className: "chips" }, shown.slice(0, MAX_CHIPS).map(chip));
-    const extra = shown.slice(MAX_CHIPS);
+    const wrap = el("div", { className: "chips" }, shown.slice(0, maxChips()).map(chip));
+    const extra = shown.slice(maxChips());
     if (extra.length) {
       // Extra chips are in the page but hidden (print shows them all).
       const hidden = extra.map(x => { const c = chip(x); c.classList.add("extra"); return c; });
@@ -136,7 +140,8 @@
         type: "button", className: "chip-more",
         title: extra.map(x => x.look.label).join(", "),
         onclick: () => { hidden.forEach(c => c.classList.remove("extra")); wrap.classList.add("open"); more.remove(); }
-      }, `+${extra.length} more`);
+      }, `+${extra.length}`);
+      more.setAttribute("aria-label", `Show ${extra.length} more flag${extra.length > 1 ? "s" : ""}: ${extra.map(x => x.look.label).join(", ")}`);
       wrap.append(...hidden, more);
     }
     return wrap;
@@ -230,7 +235,7 @@
     const btn = $("live-btn");
     const label = btn.textContent;
     btn.disabled = true;
-    btn.textContent = "Loading from AppFolio…";
+    btn.textContent = "Loading…";
     $("loading-msg").textContent = "Loading live data from AppFolio…";
     try {
       const res = await fetch("api/work-orders", { credentials: "same-origin", cache: "no-store" });
@@ -315,7 +320,8 @@
   /* "Updated 2 min ago" next to Refresh (live data only). */
   function renderUpdatedAgo() {
     const span = $("updated-ago");
-    if (!state.fetchedAt) { span.textContent = ""; return; }
+    document.body.classList.toggle("has-live", !!state.fetchedAt);
+    if (!state.fetchedAt) { span.textContent = state.sourceLabel ? "Sample / CSV data" : "Not loaded"; return; }
     const mins = Math.floor((Date.now() - state.fetchedAt) / 60000);
     span.textContent = mins < 1 ? "Updated just now"
       : mins < 60 ? `Updated ${mins} min ago`
@@ -666,14 +672,14 @@
     return el("tr", {},
       td("WO #", { className: "nowrap wo-cell" }, link),
       td("Property", { className: "prop-cell", title: [wo.property, wo.unit && `Unit ${wo.unit}`].filter(Boolean).join(" · ") },
-        el("div", { className: "prop-text" }, wo.property || "—", wo.unit ? el("span", { className: "sub nowrap" }, ` · Unit ${wo.unit}`) : null)),
+        el("div", { className: "two-lines" }, wo.property || "—", wo.unit ? el("span", { className: "sub nowrap" }, ` · Unit ${wo.unit}`) : null)),
       td("Job", { className: "job-cell" }, el("div", { className: "job-inline" }, clampText(wo.job))),
       td("Priority", {
         className: `prio prio-${wo.priority}`,
         title: wo.priority === "Urgent" ? `Urgent because of ${wo.urgentBy.join(" + ")}` : ""
       }, wo.priority),
       td("Status", {}, statusPill(wo.status)),
-      td("Vendor", { className: "vendor-cell", title: wo.vendor || "" }, wo.vendor || el("span", { className: "sub" }, "none")),
+      td("Vendor", { className: "vendor-cell", title: wo.vendor || "" }, wo.vendor ? el("div", { className: "two-lines" }, wo.vendor) : el("span", { className: "sub" }, "none")),
       showPm ? td("PM", { className: "nowrap pm-cell" }, wo.pm === otherLabel ? el("span", { className: "sub", title: otherLabel }, "—") : wo.pm) : null,
       td("Scheduled", { className: "nowrap" }, wo.scheduledStart ? D.display(wo.scheduledStart) : el("span", { className: "sub" }, "—")),
       // Created date lives in the Age tooltip (and the CSV download) to keep rows on one line.
@@ -743,6 +749,12 @@
       ? `Work orders needing attention (${rows.length})`
       : `All work orders in scope (${rows.length})`;
   }
+
+  // Rows are cached; rebuild them when the screen crosses a chip-count breakpoint.
+  [WIDE_MQ, PHONE_MQ].forEach(mq => mq.addEventListener("change", () => {
+    if (!lastView) return;
+    rowCache.view = null; renderList(lastView);
+  }));
 
   // Print / PDF shows the whole list, not only the rows drawn so far.
   window.addEventListener("beforeprint", () => {

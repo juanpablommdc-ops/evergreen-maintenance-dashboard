@@ -18,8 +18,8 @@
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex, nofollow">
   <title>Maintenance Dashboard · Evergreen Property Management</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261215d">
-  <script src="js/theme.js?v=20261215d"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261215f">
+  <script src="js/theme.js?v=20261215f"></script>
 </head>
 <body>
 
@@ -32,61 +32,59 @@
        CSV/sample buttons, extra controls) only show with ?walkthrough=1
        in the address. See js/app.js.
        ========================================================= -->
+  <!-- Header (Dec 15, 2026 redesign): one compact bar that stays at the top
+       while scrolling. Brand on the left; PM filter, data status, Refresh,
+       Print and the theme toggle on the right. The privacy note lives in the
+       status pill's tooltip. -->
   <header class="site-header">
     <div class="brand">
       <img id="logo-img" class="logo-img" src="assets/logo.png" alt="Evergreen Property Management" hidden>
-      <div>
+      <div class="brand-text">
         <div class="brand-name">Evergreen Property Management</div>
         <h1>Maintenance Dashboard</h1>
       </div>
+      <span class="draft-badge proto">Draft v0.3 · walkthrough</span>
     </div>
     <div class="header-actions">
-      <span class="draft-badge proto">Draft v0.3 · Dec 11, 2026 · walkthrough</span>
-      <button id="theme-btn" class="theme-btn" type="button" aria-pressed="false">☾ Dark mode</button>
+      <label class="hdr-field">
+        <span class="hdr-label">PM</span>
+        <select id="pm-select" disabled aria-label="Property manager"><option value="">All PMs</option></select>
+      </label>
+      <span class="status-chip" id="status-chip" tabindex="0"
+            title="Live from AppFolio, without resident contact details. Nothing is saved; closing the tab clears it.">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span id="updated-ago" class="updated-ago" aria-live="polite">Not loaded</span>
+        <span class="visually-hidden">Live from AppFolio, without resident contact details. Nothing is saved; closing the tab clears it.</span>
+        <span id="source-label" class="visually-hidden"></span>
+      </span>
+      <button id="live-btn" class="hdr-btn hdr-btn-primary" type="button">↻ Refresh</button>
+      <button id="print-btn" class="hdr-btn" type="button" disabled title="Print or save as PDF">Print</button>
+      <button id="theme-btn" class="hdr-btn hdr-icon" type="button" aria-pressed="false">☾</button>
     </div>
   </header>
 
-  <!-- =========================================================
-       Toolbar: data in, filters, print. One row, above everything.
-       ========================================================= -->
-  <section class="toolbar" aria-label="Data and filters">
+  <!-- Walkthrough-only tools (?walkthrough=1): CSV upload, sample data, extra filters. -->
+  <section class="toolbar proto" aria-label="Walkthrough tools">
     <div class="toolbar-group">
-      <button id="live-btn" class="btn btn-primary" type="button">Refresh live data</button>
-      <span id="updated-ago" class="updated-ago" aria-live="polite"></span>
-      <label class="btn proto" for="file-input">Upload Work Order CSV</label>
+      <label class="btn" for="file-input">Upload Work Order CSV</label>
       <input id="file-input" type="file" accept=".csv,text/csv" hidden>
-      <button id="sample-btn" class="btn proto" type="button">Load sample data</button>
+      <button id="sample-btn" class="btn" type="button">Load sample data</button>
     </div>
-
     <div class="toolbar-group">
       <label class="field">
-        <span>Property manager</span>
-        <select id="pm-select" disabled><option value="">All PMs</option></select>
-      </label>
-      <label class="field proto">
         <span>As of (Pacific)</span>
         <input id="asof-input" type="datetime-local" disabled>
       </label>
-      <label class="field proto">
+      <label class="field">
         <span>Not a PM <small>(comma-separated)</small></span>
         <input id="notpm-input" type="text" placeholder="e.g. Maintenance Manager name" disabled>
       </label>
-      <label class="check proto">
+      <label class="check">
         <input id="turns-input" type="checkbox" disabled>
         <span>Include unit turns</span>
       </label>
     </div>
-
-    <div class="toolbar-group">
-      <button id="print-btn" class="btn" type="button" disabled>Print / PDF</button>
-    </div>
   </section>
-
-  <aside class="privacy-note" aria-label="Privacy">
-    <span aria-hidden="true">🔒</span>
-    Live from AppFolio, without resident contact details. Nothing is saved; closing the tab clears it.
-    <span id="source-label" class="muted"></span>
-  </aside>
 
   <main id="main">
     <!-- Shown until a CSV is loaded -->
@@ -158,11 +156,11 @@
   </footer>
 
   <!-- Plain scripts, loaded in order. No build step, no external code. -->
-  <script src="js/config.js?v=20261215d"></script>
-  <script src="js/csv.js?v=20261215d"></script>
-  <script src="js/dates.js?v=20261215d"></script>
-  <script src="js/indicators.js?v=20261215d"></script>
-  <script src="sample-data/sample-data.js?v=20261215d"></script>
-  <script src="js/app.js?v=20261215d"></script>
+  <script src="js/config.js?v=20261215f"></script>
+  <script src="js/csv.js?v=20261215f"></script>
+  <script src="js/dates.js?v=20261215f"></script>
+  <script src="js/indicators.js?v=20261215f"></script>
+  <script src="sample-data/sample-data.js?v=20261215f"></script>
+  <script src="js/app.js?v=20261215f"></script>
 </body>
 </html>
