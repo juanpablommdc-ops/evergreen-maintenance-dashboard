@@ -438,22 +438,23 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
 /* One-line rows: job description on one line with "Show more" beside it,
    flag chips side by side, long vendor names cut with "…" (full name on hover). */
 #wo-table .job-inline { display: flex; align-items: baseline; gap: 8px; }
-/* Two lines before "Show more": rows are already two chips tall, so short jobs show in full. */
+/* Same size for every work order (Dec 15, 2026, tightened): each row is two
+   text lines tall. Job, property and vendor wrap onto a second line and stop
+   there; flags sit on one line ("+N more" holds the rest). Only "Show more"
+   or "+N more" make a row taller. */
 #wo-table .job-inline > .clamp { flex: 1; min-width: 0; -webkit-line-clamp: 2; line-clamp: 2; }
 #wo-table .job-inline > .clamp.open { -webkit-line-clamp: unset; line-clamp: unset; }
 #wo-table .job-inline > .clamp-toggle { flex: none; margin-top: 0; }
-/* Same size for every work order (Dec 15, 2026): each row is two lines tall.
-   Job and property stop at two lines, flags at two rows of chips ("+N more"
-   holds the rest). Only "Show more" / "+N more" make a row taller. */
-#wo-table tbody tr:not(.more-row) > td { height: 70px; box-sizing: border-box; }
-#wo-table td.prop-cell > .prop-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-#wo-table td.flags-cell .chips:not(.open) { max-height: 52px; overflow: hidden; }
+#wo-table tbody tr:not(.more-row) > td { height: 60px; box-sizing: border-box; padding-top: 9px; padding-bottom: 9px; }
+.two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+#wo-table td.flags-cell .chips:not(.open) { flex-wrap: nowrap; overflow: hidden; }
 #wo-table tr.more-row td { text-align: center; padding: 12px; }
 #wo-table tr.more-row .btn { margin-left: 8px; }
 #wo-table td.job-cell { max-width: 24vw; min-width: 170px; }
-#wo-table td.flags-cell { min-width: 290px; }
+#wo-table td.flags-cell { min-width: 200px; }
+@media (min-width: 1440px) { #wo-table td.flags-cell { min-width: 330px; } }
 #wo-table th, #wo-table td { padding-left: 8px; padding-right: 8px; }
-#wo-table td.vendor-cell { white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+#wo-table td.vendor-cell { min-width: 130px; max-width: 180px; }
 
 /* Wide screens: the three flag groups sit side by side, most urgent on the left. */
 @media (min-width: 1100px) {
@@ -461,15 +462,10 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
   .flag-groups .flag-grid { grid-template-columns: 1fr !important; }
 }
 @media print {
-  /* Same size for every work order (Dec 15, 2026): each row is two lines tall.
-   Job and property stop at two lines, flags at two rows of chips ("+N more"
-   holds the rest). Only "Show more" / "+N more" make a row taller. */
-#wo-table tbody tr:not(.more-row) > td { height: 70px; box-sizing: border-box; }
-#wo-table td.prop-cell > .prop-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-#wo-table td.flags-cell .chips:not(.open) { max-height: 52px; overflow: hidden; }
-#wo-table tr.more-row td { text-align: center; padding: 12px; }
-#wo-table tr.more-row .btn { margin-left: 8px; }
-#wo-table td.job-cell { max-width: none; }
+  #wo-table tbody tr > td { height: auto; }
+  #wo-table .two-lines { -webkit-line-clamp: unset; line-clamp: unset; display: block; }
+  #wo-table td.flags-cell .chips { flex-wrap: wrap; }
+  #wo-table td.job-cell { max-width: none; }
   #wo-table .job-inline { display: block; }
   #wo-table td.vendor-cell { white-space: normal; max-width: none; }
 }
@@ -513,11 +509,14 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
   #wo-table td.prio-Urgent { color: var(--crit); }
   #wo-table td.flags-cell { margin-top: 4px; }
   /* Same size cards: property one line, job two lines, flags two chip rows. */
-  #wo-table tbody tr:not(.more-row) > td { height: auto; }
-  #wo-table td.prop-cell > .prop-text { -webkit-line-clamp: 1; line-clamp: 1; }
+  #wo-table tbody tr:not(.more-row) > td { height: auto; padding: 0; }
+  #wo-table td.vendor-cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #wo-table td.vendor-cell > .two-lines { display: inline; }
+  #wo-table td.prop-cell > .two-lines { -webkit-line-clamp: 1; line-clamp: 1; }
+  #wo-table td.vendor-cell > .two-lines { -webkit-line-clamp: 1; line-clamp: 1; }
+  #wo-table td.flags-cell .chips:not(.open) { flex-wrap: wrap; max-height: 52px; }
   #wo-table td.job-cell .clamp { min-height: calc(2 * 1.45em); }
   #wo-table td.flags-cell { min-height: 52px; }
-  #wo-table td[data-label="Vendor"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #wo-table tr:hover td { background: none; }
   #wo-table td[colspan] { grid-column: 1 / -1; }
 
@@ -537,3 +536,85 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
   #print-btn { display: none; }
   .toolbar .field select { min-width: 0; }
 }
+
+/* ---------- Dec 15, 2026: compact sticky header ----------
+   One bar that stays at the top while scrolling: brand on the left, the PM
+   filter, data status, Refresh, Print and theme toggle on the right. */
+.site-header {
+  position: sticky; top: 0; z-index: 50;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  min-height: 60px; padding: 8px clamp(12px, 2vw, 32px);
+  background: linear-gradient(90deg, #005535 0%, #007046 100%);
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .18);
+  color: #fff;
+}
+.site-header .brand { gap: 12px; min-width: 0; }
+.site-header .logo-img { height: 38px; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.site-header .brand-name { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; opacity: .75; }
+.site-header h1 { font-size: 19px; color: #fff; white-space: nowrap; }
+.site-header .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+
+.hdr-field { display: inline-flex; align-items: center; gap: 0; height: 34px; border-radius: 999px;
+  background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); padding-left: 12px; }
+.hdr-label { font-size: 11px; font-weight: 600; letter-spacing: .06em; opacity: .8; }
+.hdr-field select {
+  font: inherit; font-size: 13px; font-weight: 500; color: #fff; background: transparent; border: 0;
+  height: 32px; padding: 0 28px 0 8px; border-radius: 999px; cursor: pointer; min-width: 110px;
+  appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, #fff 50%), linear-gradient(135deg, #fff 50%, transparent 50%);
+  background-position: right 14px center, right 9px center; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.hdr-field select option { color: #1A1A1A; background: #fff; }
+.hdr-field select:disabled { opacity: .6; cursor: default; }
+.hdr-field:focus-within { outline: 2px solid var(--brand-accent-2); outline-offset: 2px; }
+.hdr-field select:focus-visible { outline: none; }
+
+.status-chip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 999px;
+  font-size: 12px; background: rgba(0,0,0,.18); border: 1px solid rgba(255,255,255,.14); cursor: help; white-space: nowrap; }
+.status-chip:focus-visible { outline: 2px solid var(--brand-accent-2); outline-offset: 2px; }
+.site-header .updated-ago { color: #fff; opacity: .92; font-size: 12px; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #9aa5a0; flex: none; }
+body.has-live .live-dot { background: #4ade80; box-shadow: 0 0 0 0 rgba(74,222,128,.6); animation: live-pulse 2.4s ease-out infinite; }
+@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 rgba(74,222,128,.55); } 70%, 100% { box-shadow: 0 0 0 7px rgba(74,222,128,0); } }
+@media (prefers-reduced-motion: reduce) { body.has-live .live-dot { animation: none; } }
+
+.hdr-btn {
+  font: inherit; font-size: 13px; font-weight: 500; height: 34px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); white-space: nowrap;
+  transition: background .15s ease;
+}
+.hdr-btn:hover:not(:disabled) { background: rgba(255,255,255,.22); }
+.hdr-btn:disabled { opacity: .5; cursor: default; }
+.hdr-btn:focus-visible { outline: 2px solid var(--brand-accent-2); outline-offset: 2px; }
+.hdr-btn-primary { background: var(--brand-accent); border-color: var(--brand-accent); color: #1A1A1A; font-weight: 600; }
+.hdr-btn-primary:hover:not(:disabled) { background: #ff9636; }
+.hdr-icon { width: 34px; padding: 0; font-size: 15px; }
+.site-header .draft-badge { font-size: 11px; }
+
+:root[data-theme="dark"] .site-header { background: linear-gradient(90deg, #003b27 0%, #00573a 100%); border-bottom-color: rgba(255,255,255,.06); }
+
+/* The list toolbar and table header sit below the sticky bar. */
+.toolbar { padding: 10px clamp(12px, 2vw, 32px); }
+
+@media (max-width: 900px) {
+  .site-header .brand-name, .status-chip .updated-ago { display: none; }
+  .status-chip { padding: 0 11px; }
+}
+@media (max-width: 640px) {
+  .site-header { flex-wrap: wrap; gap: 8px; padding: 8px 12px; min-height: 0; }
+  .site-header h1 { font-size: 16px; }
+  .site-header .logo-img { height: 32px; }
+  .site-header .header-actions { width: 100%; justify-content: space-between; gap: 6px; }
+  .hdr-field { flex: 1; min-width: 0; }
+  .hdr-field select { min-width: 0; width: 100%; }
+  #print-btn { display: none; }
+}
+@media print {
+  .site-header { position: static; box-shadow: none; background: #fff !important; color: var(--text); padding: 6px 0; border-bottom: 2px solid var(--brand-primary); }
+  .site-header h1 { color: var(--brand-primary); }
+  .site-header .header-actions { display: none !important; }
+}
+#wo-table td.flags-cell .chips { align-items: flex-start; }
+#wo-table td.flags-cell .chips > * { flex: none; white-space: nowrap; }

@@ -23,7 +23,8 @@
     if (btn) {
       var dark = theme === "dark";
       btn.setAttribute("aria-pressed", String(dark));
-      btn.textContent = dark ? "☀ Light mode" : "☾ Dark mode";
+      btn.textContent = dark ? "☀" : "☾";
+      btn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
       btn.title = dark ? "Switch to light mode" : "Switch to dark mode";
     }
   }
