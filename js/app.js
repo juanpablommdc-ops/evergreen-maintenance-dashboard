@@ -555,7 +555,10 @@
       },
         el("div", { className: "flag-top" },
           el("span", { className: "flag-count" }, available ? n : "—"),
-          el("span", { className: "flag-state" }, stateText)),
+          // Group name on the card itself (shown in the two-column layout, where
+          // the group headings are hidden so both columns' cards start level).
+          stateText ? el("span", { className: "flag-state" }, stateText)
+            : el("span", { className: "flag-sev-tag" }, group.label)),
         el("div", { className: "flag-title" }, indTitle(ind)),
         el("div", { className: "flag-rule proto" }, available ? indRule(ind) : missingFor(ind)),
         el("div", { className: "proto" }, el("span", { className: `chip src-${ind.source}` }, ind.source)));

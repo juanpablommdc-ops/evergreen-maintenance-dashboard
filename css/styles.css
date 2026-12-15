@@ -673,3 +673,46 @@ body.has-live .live-dot { background: #4ade80; box-shadow: 0 0 0 0 rgba(74,222,1
   #wo-table .job-inline > .clamp:not(.open), #wo-table .two-lines { -webkit-line-clamp: 3; line-clamp: 3; }
 }
 #pm-table td:first-child { white-space: nowrap; }
+
+/* ---------- Dec 15, 2026: spacing pass ----------
+   One spacing scale for the whole page: 4 / 8 / 12 / 16 / 24 px.
+   Section titles: 24 above, 12 below. Group labels: 8 below, 16 between
+   groups. Cards and tiles: 12 x 16 inside, 12 between. Controls: 36 tall. */
+#dashboard h2 { margin: 24px 0 12px; line-height: 1.2; }
+.top-grid { column-gap: 24px; }
+.tiles, .top-grid .tiles { gap: 12px; }
+.tile { padding: 12px 16px; }
+.flag-groups, .top-grid .flag-groups { gap: 16px; }
+.flag-group-label { margin: 0 0 8px; line-height: 1.2; }
+.flag-grid { gap: 12px; }
+.flag-card, .flag-group-high .flag-card { padding: 12px 16px; gap: 4px; }
+
+/* Work order toolbar: title and controls on one center line, 12 px apart. */
+.list-head { align-items: center; gap: 12px; margin: 24px 0 12px; }
+.list-head h2, #dashboard .list-head h2 { margin: 0; }
+.list-controls { gap: 12px; align-items: center; }
+.search-box { display: inline-flex; }
+.search-box input { height: 36px; box-sizing: border-box; padding: 0 12px; }
+.list-controls .check { padding: 0; height: 36px; }
+.list-controls .btn { height: 36px; box-sizing: border-box; padding: 0 16px; display: inline-flex; align-items: center; }
+
+/* Flag pills in rows: same 6 px gap across and down, top lined up with the text. */
+.chips { gap: 6px; }
+#wo-table td.flags-cell .chips:not(.open) { max-height: 54px; }
+#wo-table td.flags-cell .chips { margin-top: -1px; }
+#wo-table tbody tr:not(.more-row) > td { padding-top: 12px; padding-bottom: 12px; height: 86px; }
+@media (max-width: 640px) { #wo-table tbody tr:not(.more-row) > td { padding: 0; height: auto; } }
+.data-table th { padding-top: 10px; padding-bottom: 10px; }
+
+/* Two-column layout: flag cards start level with the At a glance tiles.
+   The group headings are hidden and each card shows its group as a tag. */
+.flag-sev-tag { display: none; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.flag-card.sev-high .flag-sev-tag { color: var(--crit); }
+.flag-card.sev-med .flag-sev-tag { color: var(--warn); }
+@media (min-width: 1200px) {
+  .top-grid .flag-group-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .top-grid .flag-sev-tag { display: inline; }
+  .top-grid .flag-groups { gap: 12px; }
+}
+:root:not([data-theme="dark"]) .flag-card.sev-med .flag-sev-tag { color: #8a5a00; }
+:root:not([data-theme="dark"]) .flag-card.sev-high .flag-sev-tag { color: #b42318; }
