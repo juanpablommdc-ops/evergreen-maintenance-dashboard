@@ -442,6 +442,12 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
 #wo-table .job-inline > .clamp { flex: 1; min-width: 0; -webkit-line-clamp: 2; line-clamp: 2; }
 #wo-table .job-inline > .clamp.open { -webkit-line-clamp: unset; line-clamp: unset; }
 #wo-table .job-inline > .clamp-toggle { flex: none; margin-top: 0; }
+/* Same size for every work order (Dec 15, 2026): each row is two lines tall.
+   Job and property stop at two lines, flags at two rows of chips ("+N more"
+   holds the rest). Only "Show more" / "+N more" make a row taller. */
+#wo-table tbody tr:not(.more-row) > td { height: 70px; box-sizing: border-box; }
+#wo-table td.prop-cell > .prop-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+#wo-table td.flags-cell .chips:not(.open) { max-height: 52px; overflow: hidden; }
 #wo-table tr.more-row td { text-align: center; padding: 12px; }
 #wo-table tr.more-row .btn { margin-left: 8px; }
 #wo-table td.job-cell { max-width: 24vw; min-width: 170px; }
@@ -455,7 +461,13 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
   .flag-groups .flag-grid { grid-template-columns: 1fr !important; }
 }
 @media print {
-  #wo-table tr.more-row td { text-align: center; padding: 12px; }
+  /* Same size for every work order (Dec 15, 2026): each row is two lines tall.
+   Job and property stop at two lines, flags at two rows of chips ("+N more"
+   holds the rest). Only "Show more" / "+N more" make a row taller. */
+#wo-table tbody tr:not(.more-row) > td { height: 70px; box-sizing: border-box; }
+#wo-table td.prop-cell > .prop-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+#wo-table td.flags-cell .chips:not(.open) { max-height: 52px; overflow: hidden; }
+#wo-table tr.more-row td { text-align: center; padding: 12px; }
 #wo-table tr.more-row .btn { margin-left: 8px; }
 #wo-table td.job-cell { max-width: none; }
   #wo-table .job-inline { display: block; }
@@ -485,7 +497,7 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
   #wo-table td.prop-cell,
   #wo-table td.job-cell,
   #wo-table td.flags-cell { grid-column: 1 / -1; }
-  #wo-table td.job-cell .job-inline { display: block; }
+  #wo-table td.job-cell .job-inline { display: flex; }
   #wo-table td.job-cell .clamp { -webkit-line-clamp: 2; line-clamp: 2; color: var(--text-2); }
   #wo-table td.job-cell .clamp.open { -webkit-line-clamp: unset; line-clamp: unset; }
   #wo-table td[data-label="Priority"],
@@ -500,6 +512,12 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
   #wo-table td.prio { font-size: 12px; }
   #wo-table td.prio-Urgent { color: var(--crit); }
   #wo-table td.flags-cell { margin-top: 4px; }
+  /* Same size cards: property one line, job two lines, flags two chip rows. */
+  #wo-table tbody tr:not(.more-row) > td { height: auto; }
+  #wo-table td.prop-cell > .prop-text { -webkit-line-clamp: 1; line-clamp: 1; }
+  #wo-table td.job-cell .clamp { min-height: calc(2 * 1.45em); }
+  #wo-table td.flags-cell { min-height: 52px; }
+  #wo-table td[data-label="Vendor"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #wo-table tr:hover td { background: none; }
   #wo-table td[colspan] { grid-column: 1 / -1; }
 

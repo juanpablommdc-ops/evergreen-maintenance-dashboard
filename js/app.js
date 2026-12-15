@@ -135,7 +135,7 @@
       const more = el("button", {
         type: "button", className: "chip-more",
         title: extra.map(x => x.look.label).join(", "),
-        onclick: () => { hidden.forEach(c => c.classList.remove("extra")); more.remove(); }
+        onclick: () => { hidden.forEach(c => c.classList.remove("extra")); wrap.classList.add("open"); more.remove(); }
       }, `+${extra.length} more`);
       wrap.append(...hidden, more);
     }
@@ -665,7 +665,8 @@
       : wo.woNumber;
     return el("tr", {},
       td("WO #", { className: "nowrap wo-cell" }, link),
-      td("Property", { className: "prop-cell" }, wo.property || "—", wo.unit ? el("span", { className: "sub nowrap" }, ` · Unit ${wo.unit}`) : null),
+      td("Property", { className: "prop-cell", title: [wo.property, wo.unit && `Unit ${wo.unit}`].filter(Boolean).join(" · ") },
+        el("div", { className: "prop-text" }, wo.property || "—", wo.unit ? el("span", { className: "sub nowrap" }, ` · Unit ${wo.unit}`) : null)),
       td("Job", { className: "job-cell" }, el("div", { className: "job-inline" }, clampText(wo.job))),
       td("Priority", {
         className: `prio prio-${wo.priority}`,
