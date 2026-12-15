@@ -438,9 +438,12 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
 /* One-line rows: job description on one line with "Show more" beside it,
    flag chips side by side, long vendor names cut with "…" (full name on hover). */
 #wo-table .job-inline { display: flex; align-items: baseline; gap: 8px; }
-#wo-table .job-inline > .clamp { flex: 1; min-width: 0; -webkit-line-clamp: 1; line-clamp: 1; }
+/* Two lines before "Show more": rows are already two chips tall, so short jobs show in full. */
+#wo-table .job-inline > .clamp { flex: 1; min-width: 0; -webkit-line-clamp: 2; line-clamp: 2; }
 #wo-table .job-inline > .clamp.open { -webkit-line-clamp: unset; line-clamp: unset; }
 #wo-table .job-inline > .clamp-toggle { flex: none; margin-top: 0; }
+#wo-table tr.more-row td { text-align: center; padding: 12px; }
+#wo-table tr.more-row .btn { margin-left: 8px; }
 #wo-table td.job-cell { max-width: 24vw; min-width: 170px; }
 #wo-table td.flags-cell { min-width: 290px; }
 #wo-table th, #wo-table td { padding-left: 8px; padding-right: 8px; }
@@ -452,7 +455,9 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
   .flag-groups .flag-grid { grid-template-columns: 1fr !important; }
 }
 @media print {
-  #wo-table td.job-cell { max-width: none; }
+  #wo-table tr.more-row td { text-align: center; padding: 12px; }
+#wo-table tr.more-row .btn { margin-left: 8px; }
+#wo-table td.job-cell { max-width: none; }
   #wo-table .job-inline { display: block; }
   #wo-table td.vendor-cell { white-space: normal; max-width: none; }
 }

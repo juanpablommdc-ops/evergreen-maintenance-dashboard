@@ -301,7 +301,12 @@
   let searchTimer = null;
   $("search-input").addEventListener("input", e => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => { state.query = e.target.value.trim(); renderList(lastView); }, 150);
+    // Waits until typing pauses, and skips the redraw when the words did not change.
+    searchTimer = setTimeout(() => {
+      const q = e.target.value.trim();
+      if (q === state.query) return;
+      state.query = q; renderList(lastView);
+    }, 250);
   });
   $("search-input").addEventListener("keydown", e => {
     if (e.key === "Escape" && e.target.value) { e.target.value = ""; state.query = ""; renderList(lastView); }
@@ -614,8 +619,12 @@
     if (state.query) {
       const words = state.query.toLowerCase().split(/\s+/).filter(Boolean);
       rows = rows.filter(wo => {
-        const hay = [wo.woNumber, wo.property, wo.unit, wo.job, wo.vendor, wo.status, wo.pm]
-          .map(v => String(v || "")).join(" ").toLowerCase();
+        let hay = haystack.get(wo);
+        if (hay === undefined) {
+          hay = [wo.woNumber, wo.property, wo.unit, wo.job, wo.vendor, wo.status, wo.pm]
+            .map(v => String(v || "")).join(" ").toLowerCase();
+          haystack.set(wo, hay);
+        }
         return words.every(w => hay.includes(w));
       });
     }
@@ -625,7 +634,15 @@
       (b.ageDays || 0) - (a.ageDays || 0));
   }
 
+  const haystack = new WeakMap(); // search text per work order, built once
+
   const rowCache = { view: null, showPm: null, base: null, rows: new Map() };
+
+  /* Rows are drawn 100 at a time (Dec 15, 2026). Drawing thousands of table
+   * rows at once froze the whole page for about a second while searching or
+   * with "Show all"; "Show more rows" adds the next 100. Printing draws all. */
+  const PAGE_SIZE = 100;
+  const listPage = { key: null, limit: PAGE_SIZE };
 
   function arrowIcon() {
     const span = el("span", { className: "ext" }, " ↗");
@@ -676,6 +693,9 @@
     $("showall-input").disabled = !!state.selectedFlag || !!state.query;
 
     const rows = listRows(view);
+    const pageKey = [view, state.query, state.selectedFlag, state.showAll, state.pm].join("|");
+    if (listPage.key !== pageKey) { listPage.key = pageKey; listPage.limit = PAGE_SIZE; }
+    const shown = rows.slice(0, listPage.limit);
     // One line per work order (Dec 15, 2026): the PM column is left out when
     // one PM is selected; "via (U) tag" moved into the Priority tooltip.
     const showPm = !state.pm;
@@ -692,7 +712,7 @@
       rowCache.rows = new Map();
     }
     const fresh = [];
-    const trs = rows.map(wo => {
+    const trs = shown.map(wo => {
       let tr = rowCache.rows.get(wo);
       if (!tr) { tr = buildRow(wo, showPm); rowCache.rows.set(wo, tr); fresh.push(tr); }
       return tr;
@@ -701,6 +721,14 @@
     const emptyText = state.query ? `No work orders match "${state.query}".` : "Nothing to show. 🎉";
     const body = el("tbody", {}, trs.length ? trs : [el("tr", {}, el("td", { colSpan: cols.length, className: "sub" }, emptyText))]);
 
+    const left = rows.length - shown.length;
+    if (left > 0) {
+      const next = Math.min(PAGE_SIZE, left);
+      body.appendChild(el("tr", { className: "more-row" }, el("td", { colSpan: cols.length },
+        el("span", { className: "sub" }, `Showing ${shown.length} of ${rows.length}. `),
+        el("button", { type: "button", className: "btn", onclick: () => { listPage.limit += PAGE_SIZE; renderList(view); } },
+          `Show ${next} more`))));
+    }
     $("wo-table").replaceChildren(head, body);
     // Only offer "Show more" where the clamped text is actually cut off.
     // Measured once per new row, all reads before any writes (no layout thrash).
@@ -714,6 +742,12 @@
       ? `Work orders needing attention (${rows.length})`
       : `All work orders in scope (${rows.length})`;
   }
+
+  // Print / PDF shows the whole list, not only the rows drawn so far.
+  window.addEventListener("beforeprint", () => {
+    if (!lastView || listPage.limit >= Infinity) return;
+    listPage.limit = Infinity; renderList(lastView);
+  });
 
   /** Build a CSV of the current list in the browser and download it. */
   function downloadList(view) {
