@@ -49,7 +49,10 @@
 export const FIELDS = [
   "work_order_number", "property_id", "property_name", "unit_name", "priority", "work_order_type",
   "job_description", "status", "vendor", "assigned_user", "created_at",
-  "scheduled_start", "estimated_on", "work_completed_on", "completed_on", "canceled_on"
+  "scheduled_start", "estimated_on", "work_completed_on", "completed_on", "canceled_on",
+  // Dec 15, 2026: AppFolio IDs only, so the dashboard can link each work
+  // order to its page in AppFolio (/maintenance/service_requests/<sr>/work_orders/<wo>).
+  "service_request_id", "work_order_id"
 ];
 // Names checked against Evergreen's live API on Dec 9, 2026. The API differs
 // from the CSV export in two places: "Unit" is unit_name and "Work Done On"
@@ -258,6 +261,9 @@ export async function onRequestGet({ request, env }) {
       source: "AppFolio Reports API v2 · Work Order + Property Directory (portfolio)",
       portfolioError,
       fetchedAt: new Date().toISOString(),
+      // Where "open in AppFolio" links point (the database's own site; the
+      // person still signs in to AppFolio as usual).
+      appfolioBase: `https://${env.APPFOLIO_DATABASE}.appfolio.com`,
       count: result.rows.length,
       truncated: result.truncated,
       rows: result.rows

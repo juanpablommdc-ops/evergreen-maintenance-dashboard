@@ -162,6 +162,8 @@
 
       const wo = {
         woNumber: get(r, "woNumber"),
+        serviceRequestId: get(r, "serviceRequestId"),
+        workOrderId: get(r, "workOrderId"),
         property: get(r, "property"),
         unit: get(r, "unit"),
         priorityField,          // what the Priority column says
