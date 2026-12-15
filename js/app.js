@@ -510,8 +510,10 @@
       el("div", { className: "tile-value" }, `${fmt1(avg)} `, el("span", { className: "tile-unit" }, "days avg")),
       el("div", { className: "tile-sub" },
         el("span", { className: `band band-${band.cls}` }, band.text),
-        ` · PMOP median ${s.pmopMedianDays} days`));
-    box.title += r.n ? `\n6-month avg ${fmt1(r.avg)} days${trend}.` : "";
+        ` · last ${s.current.days} days (${s.current.n})`),
+      el("div", { className: "tile-sub" },
+        r.n ? `6-month avg ${fmt1(r.avg)} days${trend}` : "No 6-month history"),
+      el("div", { className: "tile-sub" }, `PMOP median ${s.pmopMedianDays} days · top 25% ${s.pmopTopQuartileDays} days`));
     return box;
   }
 

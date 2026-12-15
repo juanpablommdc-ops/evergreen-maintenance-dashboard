@@ -18,8 +18,8 @@
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <meta name="robots" content="noindex, nofollow">
   <title>Maintenance Dashboard · Evergreen Property Management</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261215g">
-  <script src="js/theme.js?v=20261215g"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261215h">
+  <script src="js/theme.js?v=20261215h"></script>
 </head>
 <body>
 
@@ -106,12 +106,15 @@
     <div id="dashboard" hidden>
       <div id="banner" class="banner" hidden></div>
 
-      <section aria-labelledby="glance-h">
+      <!-- Top area (Dec 15, 2026): two columns on wide screens. Left: At a
+           glance + By property manager; right: Flags. One column on narrow screens. -->
+      <div class="top-grid">
+      <section class="area-glance" aria-labelledby="glance-h">
         <h2 id="glance-h">At a glance <span id="scope-label" class="muted"></span></h2>
         <div id="tiles" class="tiles"></div>
       </section>
 
-      <section aria-labelledby="flags-h">
+      <section class="area-flags" aria-labelledby="flags-h">
         <h2 id="flags-h">Flags <span class="muted">· click a card to list its work orders</span></h2>
         <div class="legend proto">
           <span class="chip src-Cyndi">Cyndi</span> asked for by Cyndi (Oct 21 or Nov 18 call)
@@ -122,10 +125,11 @@
         <div id="flag-cards" class="flag-groups"></div>
       </section>
 
-      <section aria-labelledby="pm-h">
+      <section class="area-pm" aria-labelledby="pm-h">
         <h2 id="pm-h">By property manager</h2>
         <div class="table-wrap"><table id="pm-table" class="data-table"></table></div>
       </section>
+      </div>
 
       <section aria-labelledby="list-h">
         <div class="list-head">
@@ -156,11 +160,11 @@
   </footer>
 
   <!-- Plain scripts, loaded in order. No build step, no external code. -->
-  <script src="js/config.js?v=20261215g"></script>
-  <script src="js/csv.js?v=20261215g"></script>
-  <script src="js/dates.js?v=20261215g"></script>
-  <script src="js/indicators.js?v=20261215g"></script>
-  <script src="sample-data/sample-data.js?v=20261215g"></script>
-  <script src="js/app.js?v=20261215g"></script>
+  <script src="js/config.js?v=20261215h"></script>
+  <script src="js/csv.js?v=20261215h"></script>
+  <script src="js/dates.js?v=20261215h"></script>
+  <script src="js/indicators.js?v=20261215h"></script>
+  <script src="sample-data/sample-data.js?v=20261215h"></script>
+  <script src="js/app.js?v=20261215h"></script>
 </body>
 </html>
