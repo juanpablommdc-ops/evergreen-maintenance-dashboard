@@ -445,7 +445,7 @@ main { padding: 4px clamp(12px, 2vw, 32px) 40px; max-width: none; width: 100%; b
 #wo-table .job-inline > .clamp { flex: 1; min-width: 0; -webkit-line-clamp: 2; line-clamp: 2; }
 #wo-table .job-inline > .clamp.open { -webkit-line-clamp: unset; line-clamp: unset; }
 #wo-table .job-inline > .clamp-toggle { flex: none; margin-top: 0; }
-#wo-table tbody tr:not(.more-row) > td { height: 72px; box-sizing: border-box; padding-top: 9px; padding-bottom: 9px; }
+#wo-table tbody tr:not(.more-row) > td { height: 80px; box-sizing: border-box; padding-top: 9px; padding-bottom: 9px; }
 .two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 #wo-table td.flags-cell .chips:not(.open) { max-height: 52px; overflow: hidden; }
 #wo-table tr.more-row td { text-align: center; padding: 12px; }
@@ -638,7 +638,38 @@ body.has-live .live-dot { background: #4ade80; box-shadow: 0 0 0 0 rgba(74,222,1
 .flag-title, .flag-group-high .flag-title { font-size: 13px; line-height: 1.3; }
 @media (min-width: 1100px) {
   .flag-groups { display: grid; grid-template-columns: var(--flag-cols, 1fr 1fr 1fr); gap: 12px; align-items: stretch; }
+  .top-grid .flag-groups { display: flex; flex-direction: column; gap: 12px; }
   .flag-groups .flag-group { display: flex; flex-direction: column; min-width: 0; }
   .flag-groups .flag-grid { grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)) !important; flex: 1; }
 }
 #pm-table th, #pm-table td { padding-top: 5px; padding-bottom: 5px; }
+
+/* ---------- Dec 15, 2026: two-column top area ----------
+   Wide screens: At a glance (2 x 2 tiles) and By property manager on the
+   left, the flag cards on the right, grouped Act now / Overdue / Check in.
+   Narrow screens: one column (glance, flags, PM). */
+.top-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "glance" "flags" "pm"; column-gap: 24px; }
+.area-glance { grid-area: glance; } .area-flags { grid-area: flags; } .area-pm { grid-area: pm; }
+.tile-sub + .tile-sub { margin-top: 1px; }
+@media (min-width: 1200px) {
+  .top-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-areas: "glance flags" "pm flags"; align-items: start; }
+  .top-grid .tiles { grid-template-columns: 1fr 1fr; }
+  .area-flags .flag-grid { grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)) !important; }
+  .area-flags .flag-card { min-height: 78px; }
+  #pm-table th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+  #pm-table th, #pm-table td { padding-left: 8px; padding-right: 8px; }
+}
+@media (min-width: 1200px) {
+  /* Flags column fills the same height as the left column. */
+  .top-grid .area-flags { align-self: stretch; display: flex; flex-direction: column; }
+  .top-grid .area-flags .flag-groups { flex: 1; }
+  .top-grid .area-flags .flag-group { flex: 1; display: flex; flex-direction: column; }
+  .top-grid .area-flags .flag-grid { flex: 1; }
+}
+
+/* Text uses the full row height (Dec 15, 2026): job, property and vendor show
+   up to three lines before "…" / "Show more", matching the two rows of chips. */
+@media screen and (min-width: 641px) {
+  #wo-table .job-inline > .clamp:not(.open), #wo-table .two-lines { -webkit-line-clamp: 3; line-clamp: 3; }
+}
+#pm-table td:first-child { white-space: nowrap; }
